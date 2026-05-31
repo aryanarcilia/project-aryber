@@ -134,7 +134,11 @@ export function InspectorPage() {
   const toggleField = (id: string, key: string) => {
     updateEntry(id, (f) => {
       const next = new Set(f.selected);
-      next.has(key) ? next.delete(key) : next.add(key);
+      if (next.has(key)) {
+        next.delete(key);
+      } else {
+        next.add(key);
+      }
       return { ...f, selected: next };
     });
   };
@@ -144,7 +148,13 @@ export function InspectorPage() {
       const catFields = f.result?.fields.filter((fld) => fld.category === category && fld.removable) ?? [];
       const next = new Set(f.selected);
       const allSelected = catFields.every((fld) => next.has(fld.key));
-      catFields.forEach((fld) => (allSelected ? next.delete(fld.key) : next.add(fld.key)));
+      catFields.forEach((fld) => {
+        if (allSelected) {
+          next.delete(fld.key);
+        } else {
+          next.add(fld.key);
+        }
+      });
       return { ...f, selected: next };
     });
   };

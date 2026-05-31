@@ -1,6 +1,6 @@
 import { useRef, useEffect, useState, useMemo } from "react";
 import { Table, Spin, Tooltip, Typography, Button, Select } from "antd";
-import type { ColumnsType, SorterResult, TableCurrentDataSource } from "antd/es/table/interface";
+import type { ColumnsType, SorterResult } from "antd/es/table/interface";
 import {
   FolderOutlined,
   FileOutlined,
@@ -75,8 +75,7 @@ export function ScanResultsList({ items, onSelectionChange }: Props) {
   const handleTableChange = (
     _: unknown,
     __: unknown,
-    sorter: SorterResult<CleanerFoundItem> | SorterResult<CleanerFoundItem>[],
-    ___: TableCurrentDataSource<CleanerFoundItem>
+    sorter: SorterResult<CleanerFoundItem> | SorterResult<CleanerFoundItem>[]
   ) => {
     const s = Array.isArray(sorter) ? sorter[0] : sorter;
     if (s.columnKey && s.order) {
