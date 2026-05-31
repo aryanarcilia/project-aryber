@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aryber — Documentation</title>
+  <style>
+    :root {
+      --bg:#0f1117;--bg2:#1a1d27;--bg3:#252836;--border:#2e3347;
+      --text:#e2e8f0;--muted:#64748b;--accent:#3b82f6;--green:#22c55e;
+      --red:#ef4444;--yellow:#f59e0b;--purple:#8b5cf6;
+    }
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-size:15px;line-height:1.7}
+    a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+    .layout{display:flex;min-height:100vh}
+    .sidebar{width:240px;flex-shrink:0;background:var(--bg2);border-right:1px solid var(--border);padding:24px 0;position:sticky;top:0;height:100vh;overflow-y:auto}
+    .sidebar__brand{padding:0 20px 20px;border-bottom:1px solid var(--border);margin-bottom:8px}
+    .sidebar__logo{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:8px;background:linear-gradient(135deg,#3b82f6,#8b5cf6);color:#fff;font-weight:800;font-size:16px;margin-bottom:6px}
+    .sidebar__name{font-weight:700;font-size:16px;color:var(--text)}
+    .sidebar__sub{font-size:11px;color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
+    .sidebar__section{padding:12px 20px 4px;font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+    .sidebar__link{display:block;padding:7px 20px;color:var(--muted);font-size:14px;border-left:3px solid transparent;transition:color .15s,border-color .15s}
+    .sidebar__link:hover{color:var(--text);text-decoration:none}.sidebar__link.active{color:var(--accent);border-left-color:var(--accent);background:rgba(59,130,246,.06)}
+    .main{flex:1;padding:48px 56px;max-width:860px}
+    h1{font-size:32px;font-weight:800;margin-bottom:8px}
+    h2{font-size:22px;font-weight:700;margin:48px 0 16px;padding-top:16px;border-top:1px solid var(--border)}
+    h3{font-size:16px;font-weight:600;margin:28px 0 10px;color:var(--accent)}
+    p{margin-bottom:14px;color:#cbd5e1}
+    ul,ol{margin:0 0 14px 20px;color:#cbd5e1}li{margin-bottom:6px}
+    code{background:var(--bg3);border:1px solid var(--border);border-radius:4px;padding:1px 6px;font-size:13px;font-family:"SF Mono","Fira Code",monospace;color:#93c5fd}
+    pre{background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:16px 20px;overflow-x:auto;margin-bottom:16px}
+    pre code{background:none;border:none;padding:0;font-size:13px;color:#e2e8f0}
+    .hero{margin-bottom:40px;padding-bottom:32px;border-bottom:1px solid var(--border)}
+    .hero__subtitle{color:var(--muted);font-size:16px;margin-top:6px}
+    .hero__badges{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
+    .badge{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:99px;font-size:12px;font-weight:600}
+    .badge--blue{background:rgba(59,130,246,.15);color:#93c5fd;border:1px solid rgba(59,130,246,.3)}
+    .badge--green{background:rgba(34,197,94,.12);color:#86efac;border:1px solid rgba(34,197,94,.25)}
+    .badge--purple{background:rgba(139,92,246,.12);color:#c4b5fd;border:1px solid rgba(139,92,246,.25)}
+    .badge--yellow{background:rgba(245,158,11,.12);color:#fcd34d;border:1px solid rgba(245,158,11,.25)}
+    .flow{display:flex;align-items:center;gap:0;margin:20px 0;flex-wrap:wrap}
+    .flow__step{background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:12px 18px;text-align:center;min-width:110px}
+    .flow__step-num{font-size:11px;color:var(--accent);font-weight:700;text-transform:uppercase;letter-spacing:.06em}
+    .flow__step-label{font-size:13px;font-weight:600;margin-top:2px}
+    .flow__arrow{font-size:20px;color:var(--muted);padding:0 8px}
+    table{width:100%;border-collapse:collapse;margin-bottom:20px;font-size:14px}
+    th{text-align:left;padding:8px 14px;background:var(--bg3);color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.06em;border-bottom:1px solid var(--border)}
+    td{padding:9px 14px;border-bottom:1px solid var(--border);color:#cbd5e1}
+    tr:last-child td{border-bottom:none}tr:hover td{background:rgba(255,255,255,.02)}
+    .format-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:24px}
+    .format-card{background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:16px 18px}
+    .format-card__icon{font-size:24px;margin-bottom:8px}
+    .format-card__name{font-weight:700;font-size:15px}
+    .format-card__exts{font-size:12px;color:var(--muted);margin-top:2px}
+    .format-card__tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:10px}
+    .tag{font-size:11px;padding:2px 8px;border-radius:4px}
+    .tag--blue{background:rgba(59,130,246,.15);color:#93c5fd}
+    .tag--green{background:rgba(34,197,94,.1);color:#86efac}
+    .tag--yellow{background:rgba(245,158,11,.1);color:#fcd34d}
+    .tag--purple{background:rgba(139,92,246,.12);color:#c4b5fd}
+    .tag--red{background:rgba(239,68,68,.12);color:#fca5a5}
+    .note{background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.25);border-radius:8px;padding:12px 16px;margin-bottom:16px;font-size:14px;color:#fcd34d}
+    .note strong{font-weight:700}
+    .caution{background:rgba(239,68,68,.07);border:1px solid rgba(239,68,68,.25);border-radius:8px;padding:12px 16px;margin-bottom:16px;font-size:14px;color:#fca5a5}
+    .caution strong{font-weight:700}
+    .security-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:20px}
+    .security-card{background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:14px 16px}
+    .security-card__label{font-size:12px;font-weight:700;color:var(--accent);text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px}
+    .security-card__desc{font-size:13px;color:#94a3b8}
+    .summary-bar{display:flex;align-items:center;gap:16px;background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:14px 20px;margin:16px 0}
+    .summary-bar__stat{display:flex;flex-direction:column}
+    .summary-bar__label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.07em}
+    .summary-bar__value{font-size:20px;font-family:"SF Mono","Fira Code",monospace;font-weight:700;color:var(--text)}
+    .summary-bar__value--red{color:var(--red)}
+    .summary-bar__divider{flex:1;height:1px;background:var(--border)}
+    .summary-bar__arrow{color:var(--muted);font-size:18px;padding:0 4px}
+    .phase-pill{display:inline-flex;align-items:center;gap:6px;background:var(--bg3);border:1px solid var(--border);border-radius:99px;padding:3px 12px;font-size:12px;font-weight:600;margin:2px}
+    .phase-pill--blue{color:#93c5fd;border-color:rgba(59,130,246,.4)}
+    .phase-pill--yellow{color:#fcd34d;border-color:rgba(245,158,11,.4)}
+    .phase-pill--green{color:#86efac;border-color:rgba(34,197,94,.35)}
+    .phase-pill--red{color:#fca5a5;border-color:rgba(239,68,68,.35)}
+    .phase-pill--purple{color:#c4b5fd;border-color:rgba(139,92,246,.35)}
+  </style>
+</head>
+<body>
+<div class="layout">
+
+  <nav class="sidebar">
+    <div class="sidebar__brand">
+      <div class="sidebar__logo">A</div>
+      <div class="sidebar__name">Aryber</div>
+      <div class="sidebar__sub">File Tools</div>
+    </div>
+
+    <div class="sidebar__section">Overview</div>
+    <a href="#overview" class="sidebar__link active">What is Aryber</a>
+
+    <div class="sidebar__section">🧹 Storage Cleaner</div>
+    <a href="#cleaner-how" class="sidebar__link">How it works</a>
+    <a href="#cleaner-patterns" class="sidebar__link">Scan patterns</a>
+    <a href="#cleaner-sorting" class="sidebar__link">Sorting</a>
+    <a href="#cleaner-summary" class="sidebar__link">Storage summary</a>
+    <a href="#cleaner-delete" class="sidebar__link">Deletion</a>
+
+    <div class="sidebar__section">🔍 Inspector</div>
+    <a href="#inspector-how" class="sidebar__link">How it works</a>
+    <a href="#multi-file" class="sidebar__link">Multi-file</a>
+    <a href="#supported-formats" class="sidebar__link">Supported formats</a>
+    <a href="#ui-guide" class="sidebar__link">UI guide</a>
+    <a href="#save-options" class="sidebar__link">Save options</a>
+    <a href="#security" class="sidebar__link">Security</a>
+    <a href="#limits" class="sidebar__link">File size limits</a>
+
+    <div class="sidebar__section">Developer</div>
+    <a href="#dev-setup" class="sidebar__link">Dev setup</a>
+    <a href="#extending" class="sidebar__link">Extending</a>
+    <a href="#known-issues" class="sidebar__link">Known issues</a>
+  </nav>
+
+  <main class="main">
+
+    <section class="hero" id="overview">
+      <h1>Aryber</h1>
+      <p class="hero__subtitle">Desktop app for disk cleanup and file metadata inspection — local, no cloud, no network.</p>
+      <div class="hero__badges">
+        <span class="badge badge--blue">Tauri v2</span>
+        <span class="badge badge--green">React + Ant Design</span>
+        <span class="badge badge--purple">Rust backend</span>
+        <span class="badge badge--yellow">yarn · no npm</span>
+      </div>
+
+      <table style="margin-top:24px">
+        <tr><th>Feature</th><th>What it does</th></tr>
+        <tr><td>🧹 Storage Cleaner</td><td>Scan a directory for junk (node_modules, build dirs, caches…), review with live disk sizes, bulk-delete</td></tr>
+        <tr><td>🔍 File Inspector</td><td>Drop media/document files, read all hidden metadata fields, selectively strip them</td></tr>
+      </table>
+    </section>
+
+    <!-- ═══════════════════════════════════════════════════════
+         STORAGE CLEANER
+    ════════════════════════════════════════════════════════════ -->
+
+    <section id="cleaner-how">
+      <h2>🧹 Storage Cleaner — How it works</h2>
+      <p>Developer machines accumulate gigabytes of build artifacts, dependency trees, and cache directories that are safe to delete. The Cleaner scans a root folder for all matching entries, shows you their sizes as they load, and lets you permanently remove them in one click.</p>
+
+      <div class="flow">
+        <div class="flow__step"><div class="flow__step-num">1</div><div class="flow__step-label">Pick directory</div></div>
+        <div class="flow__arrow">→</div>
+        <div class="flow__step"><div class="flow__step-num">2</div><div class="flow__step-label">Edit patterns</div></div>
+        <div class="flow__arrow">→</div>
+        <div class="flow__step"><div class="flow__step-num">3</div><div class="flow__step-label">Scan</div></div>
+        <div class="flow__arrow">→</div>
+        <div class="flow__step"><div class="flow__step-num">4</div><div class="flow__step-label">Sort & select</div></div>
+        <div class="flow__arrow">→</div>
+        <div class="flow__step"><div class="flow__step-num">5</div><div class="flow__step-label">Delete</div></div>
+      </div>
+
+      <h3>Phase states</h3>
+      <p>The Cleaner has five phases that control what UI is shown:</p>
+      <p>
+        <span class="phase-pill phase-pill--blue">idle</span> →
+        <span class="phase-pill phase-pill--yellow">scanning</span> →
+        <span class="phase-pill phase-pill--green">ready</span> →
+        <span class="phase-pill phase-pill--red">deleting</span> →
+        <span class="phase-pill phase-pill--purple">done</span>
+      </p>
+      <table>
+        <tr><th>Phase</th><th>What is shown</th></tr>
+        <tr><td><code>idle</code></td><td>Config panel only — pick directory, set patterns</td></tr>
+        <tr><td><code>scanning</code></td><td>Config + spinner (if 0 results) or live-streaming results table</td></tr>
+        <tr><td><code>ready</code></td><td>Config + action toolbar + storage summary bar + sortable results table</td></tr>
+        <tr><td><code>deleting</code></td><td>Full-screen spinner while deletion runs</td></tr>
+        <tr><td><code>done</code></td><td>Summary: deleted count, failed count, Rescan / Close buttons</td></tr>
+      </table>
+    </section>
+
+    <section id="cleaner-patterns">
+      <h2>🧹 Scan patterns</h2>
+      <p>Patterns are editable in the UI — add or remove tags before scanning. Changes apply to the next scan.</p>
+
+      <table>
+        <tr><th>Pattern</th><th>Targets</th></tr>
+        <tr><td><code>node_modules</code></td><td>JS/Node.js dependency trees</td></tr>
+        <tr><td><code>.DS_Store</code></td><td>macOS metadata files</td></tr>
+        <tr><td><code>build</code>, <code>dist</code></td><td>Build output directories</td></tr>
+        <tr><td><code>.cache</code></td><td>General cache directories</td></tr>
+        <tr><td><code>.gradle</code></td><td>Android / Gradle build cache</td></tr>
+        <tr><td><code>.dart_tool</code></td><td>Flutter/Dart tool directory</td></tr>
+        <tr><td><code>__pycache__</code></td><td>Python bytecode cache</td></tr>
+        <tr><td><code>.pytest_cache</code></td><td>Python test runner cache</td></tr>
+        <tr><td><code>.next</code></td><td>Next.js build output</td></tr>
+        <tr><td><code>.nuxt</code></td><td>Nuxt.js build output</td></tr>
+        <tr><td><code>.parcel-cache</code></td><td>Parcel bundler cache</td></tr>
+        <tr><td><code>vendor</code></td><td>PHP / Go dependency directories</td></tr>
+        <tr><td><code>Pods</code></td><td>iOS CocoaPods dependencies</td></tr>
+        <tr><td><code>.idea</code></td><td>JetBrains IDE settings</td></tr>
+        <tr><td><code>.flutter-plugins</code></td><td>Flutter plugin files</td></tr>
+        <tr><td><code>*.log</code>, <code>*.tmp</code></td><td>Log and temporary files</td></tr>
+      </table>
+
+      <div class="note"><strong>Note:</strong> <code>node_modules</code> and <code>.git</code> directories are never traversed inside — only their top-level occurrence is listed, to avoid thousands of duplicate entries.</div>
+    </section>
+
+    <section id="cleaner-sorting">
+      <h2>🧹 Sorting results</h2>
+      <p>The results table is sortable by any column. Sorting can be changed in two ways:</p>
+
+      <h3>Sort toolbar (strip above the table)</h3>
+      <table>
+        <tr><th>Control</th><th>Description</th></tr>
+        <tr><td>Dropdown</td><td>Quick-sort preset — select a common sort in one click</td></tr>
+        <tr><td>↑ Asc button</td><td>Set the current column to ascending order</td></tr>
+        <tr><td>↓ Desc button</td><td>Set the current column to descending order</td></tr>
+      </table>
+
+      <h3>Quick-sort presets</h3>
+      <table>
+        <tr><th>Preset</th><th>Column</th><th>Order</th></tr>
+        <tr><td>Size ↓ (largest)</td><td>Size</td><td>Descending — most useful for finding what to clean</td></tr>
+        <tr><td>Size ↑ (smallest)</td><td>Size</td><td>Ascending</td></tr>
+        <tr><td>Path A→Z</td><td>Path</td><td>Ascending</td></tr>
+        <tr><td>Path Z→A</td><td>Path</td><td>Descending</td></tr>
+        <tr><td>Type</td><td>Type</td><td>Ascending (dirs before files)</td></tr>
+      </table>
+
+      <h3>Column header clicks</h3>
+      <p>Click any column header (Type, Path, Size) to sort by that column. Click again to flip the direction. The active sort column always shows an arrow indicator. Selecting a preset also updates the column header.</p>
+
+      <div class="note"><strong>Tip:</strong> Items whose size is still loading sort to the bottom of the Size column until their size is known.</div>
+    </section>
+
+    <section id="cleaner-summary">
+      <h2>🧹 Storage summary bar</h2>
+      <p>A summary strip is displayed between the action toolbar and the results table whenever a scan has produced results. It updates live as sizes load and as you check/uncheck items.</p>
+
+      <div class="summary-bar">
+        <div class="summary-bar__stat">
+          <div class="summary-bar__label">Total found</div>
+          <div class="summary-bar__value">4.2 GB</div>
+        </div>
+        <div class="summary-bar__divider"></div>
+        <div class="summary-bar__arrow">→</div>
+        <div class="summary-bar__divider"></div>
+        <div class="summary-bar__stat" style="align-items:flex-end">
+          <div class="summary-bar__label">Selected to delete</div>
+          <div class="summary-bar__value summary-bar__value--red">3.1 GB</div>
+        </div>
+      </div>
+
+      <table>
+        <tr><th>Field</th><th>Description</th></tr>
+        <tr><td><strong>Total found</strong></td><td>Sum of all discovered item sizes (items still loading are excluded from the total)</td></tr>
+        <tr><td><strong>Selected to delete</strong></td><td>Sum of sizes for currently checked items only — turns red as soon as any item is selected</td></tr>
+        <tr><td>+N loading…</td><td>Shown in muted text when N items are still awaiting their <code>du -sh</code> size result</td></tr>
+      </table>
+    </section>
+
+    <section id="cleaner-delete">
+      <h2>🧹 Deletion</h2>
+      <div class="caution"><strong>Permanent:</strong> Deleted items are removed directly from disk — they do not go to the Trash. A confirmation modal is required before deletion proceeds.</div>
+
+      <h3>Workflow</h3>
+      <ol>
+        <li>Check the items you want to remove (or use <strong>Select all</strong>)</li>
+        <li>Click <strong>Delete N items</strong> in the toolbar</li>
+        <li>Review the confirmation modal and click <strong>Delete permanently</strong></li>
+        <li>After deletion, a summary screen shows success / failure counts</li>
+        <li>Use <strong>Rescan</strong> to verify the folder is clean, or <strong>Close</strong> to reset</li>
+      </ol>
+
+      <h3>Toolbar actions (ready phase)</h3>
+      <table>
+        <tr><th>Action</th><th>Description</th></tr>
+        <tr><td>Select all</td><td>Check all items in the current results list</td></tr>
+        <tr><td>Clear</td><td>Uncheck all items</td></tr>
+        <tr><td>Delete N items</td><td>Open the confirmation modal (disabled during scanning)</td></tr>
+        <tr><td>Reset</td><td>Clear results and return to idle state</td></tr>
+        <tr><td>Rescan</td><td>Run the same scan again (visible after deletion)</td></tr>
+      </table>
+    </section>
+
+    <!-- ═══════════════════════════════════════════════════════
+         FILE INSPECTOR
+    ════════════════════════════════════════════════════════════ -->
+
+    <section id="inspector-how">
+      <h2>🔍 Inspector — How it works</h2>
+      <p>Every file you create or share carries <strong>hidden metadata</strong> — GPS coordinates, author name, encoder software, creation timestamps. The Inspector reads that metadata and lets you choose what to remove.</p>
+
+      <div class="flow">
+        <div class="flow__step"><div class="flow__step-num">1</div><div class="flow__step-label">Drop files</div></div>
+        <div class="flow__arrow">→</div>
+        <div class="flow__step"><div class="flow__step-num">2</div><div class="flow__step-label">Select file</div></div>
+        <div class="flow__arrow">→</div>
+        <div class="flow__step"><div class="flow__step-num">3</div><div class="flow__step-label">View metadata</div></div>
+        <div class="flow__arrow">→</div>
+        <div class="flow__step"><div class="flow__step-num">4</div><div class="flow__step-label">Select fields</div></div>
+        <div class="flow__arrow">→</div>
+        <div class="flow__step"><div class="flow__step-num">5</div><div class="flow__step-label">Save clean</div></div>
+      </div>
+
+      <table>
+        <tr><th>File type</th><th>Hidden data examples</th></tr>
+        <tr><td>📸 Photo</td><td>GPS location, camera model, lens, ISO, datetime taken, color space</td></tr>
+        <tr><td>📄 PDF</td><td>Author, company, software (e.g. "Adobe Acrobat"), creation date</td></tr>
+        <tr><td>🎬 Video</td><td>Creation timestamp, title tag, encoder, modification time</td></tr>
+        <tr><td>📊 Office doc</td><td>Author, last editor, company, revision count, manager name</td></tr>
+      </table>
+    </section>
+
+    <section id="multi-file">
+      <h2>🔍 Multi-file support</h2>
+      <p>Drop or pick up to <strong>10 files at once</strong> (free tier). All files load their metadata in parallel. Use the left panel to switch between files — each file has its own independent field selection.</p>
+      <ul>
+        <li>Files already in the list are skipped automatically (no duplicates)</li>
+        <li>Each file shows a status icon: 🔵 loading · ✅ ready · 🔴 error</li>
+        <li>A badge shows how many fields are selected for removal on each file</li>
+        <li>Remove a file from the list with the × button (does not delete the actual file)</li>
+      </ul>
+      <div class="note"><strong>Tip:</strong> The file limit is configurable per subscription tier. Free: 10, Pro: 50, Team: 200.</div>
+    </section>
+
+    <section id="supported-formats">
+      <h2>🔍 Supported formats</h2>
+      <p>Format is detected by <strong>magic bytes</strong> (first 12 bytes of the file), not by extension. A <code>.jpg</code> file that is actually a PNG will be correctly identified as PNG. If extension and content disagree, a warning field is shown.</p>
+
+      <div class="format-grid">
+        <div class="format-card">
+          <div class="format-card__icon">🖼</div>
+          <div class="format-card__name">Images</div>
+          <div class="format-card__exts">jpg · jpeg · png · webp · heic · heif</div>
+          <div class="format-card__tags">
+            <span class="tag tag--blue">EXIF</span><span class="tag tag--blue">GPS</span>
+            <span class="tag tag--blue">IPTC</span><span class="tag tag--blue">ICC segment</span>
+          </div>
+        </div>
+        <div class="format-card">
+          <div class="format-card__icon">📄</div>
+          <div class="format-card__name">PDF</div>
+          <div class="format-card__exts">pdf</div>
+          <div class="format-card__tags">
+            <span class="tag tag--yellow">Author</span><span class="tag tag--yellow">Creator</span>
+            <span class="tag tag--yellow">Producer</span><span class="tag tag--yellow">Dates</span>
+          </div>
+        </div>
+        <div class="format-card">
+          <div class="format-card__icon">🎬</div>
+          <div class="format-card__name">Video — MP4 / MOV</div>
+          <div class="format-card__exts">mp4 · m4v · mov</div>
+          <div class="format-card__tags">
+            <span class="tag tag--green">Timestamps</span><span class="tag tag--green">Title</span>
+            <span class="tag tag--green">Year</span><span class="tag tag--green">Summary</span>
+          </div>
+        </div>
+        <div class="format-card">
+          <div class="format-card__icon">🎬</div>
+          <div class="format-card__name">Video — WebM / MKV</div>
+          <div class="format-card__exts">webm · mkv</div>
+          <div class="format-card__tags">
+            <span class="tag tag--green">Title</span><span class="tag tag--green">Date</span>
+            <span class="tag tag--purple">Encoder (read-only)</span>
+          </div>
+        </div>
+        <div class="format-card">
+          <div class="format-card__icon">📊</div>
+          <div class="format-card__name">Office</div>
+          <div class="format-card__exts">docx · xlsx · pptx (+ macro variants)</div>
+          <div class="format-card__tags">
+            <span class="tag tag--blue">Creator</span><span class="tag tag--blue">Company</span>
+            <span class="tag tag--blue">Revision</span><span class="tag tag--blue">Manager</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="note"><strong>HEIC / WebM:</strong> Metadata is read and displayed but removal is not yet supported for these formats.</div>
+
+      <h3>About "Uncalibrated" color space</h3>
+      <p>The EXIF <code>ColorSpace</code> tag only defines two values: <code>1 = sRGB</code> and <code>65535 = Uncalibrated</code>. Modern images from iPhones or cameras using Display P3 or Adobe RGB are tagged <code>65535</code> because the real color profile is stored in the ICC segment, not the EXIF tag. The app displays this as <em>"Uncalibrated / Wide-gamut (e.g. Display P3, Adobe RGB — see ICC profile)"</em> to avoid confusion.</p>
+    </section>
+
+    <section id="ui-guide">
+      <h2>🔍 UI guide</h2>
+
+      <h3>Sidebar</h3>
+      <p>The left navigation sidebar lists all Aryber features. Click the collapse button at the bottom to shrink it to icon-only mode.</p>
+
+      <h3>Drop zone</h3>
+      <p>Drag any supported file(s) onto the window, or click to open a file picker. After loading, the zone shows the count of loaded files. Drop more files to add them to the list (up to the tier limit).</p>
+
+      <h3>File list</h3>
+      <p>Shows all loaded files on the left. Click a file to inspect it on the right. The × button removes a file from the session (does not touch the file on disk).</p>
+
+      <h3>Metadata fields</h3>
+      <p>Fields are grouped by category. Click a category header to toggle all removable fields in that group. Individual fields can be checked directly.</p>
+
+      <table>
+        <tr><th>Icon</th><th>Meaning</th></tr>
+        <tr><td>☑ Checkbox</td><td>Field can be selected for removal</td></tr>
+        <tr><td>🔒 Lock</td><td>Structural field — cannot be removed (page count, duration, etc.)</td></tr>
+        <tr><td>📋 Copy</td><td>Click to copy the full field value to clipboard</td></tr>
+      </table>
+    </section>
+
+    <section id="save-options">
+      <h2>🔍 Save options</h2>
+      <table>
+        <tr><th>Button</th><th>What it does</th></tr>
+        <tr><td><code>Save as new file</code></td><td>Creates <code>&lt;name&gt;_cleaned.&lt;ext&gt;</code> in the same folder. Original is untouched.</td></tr>
+        <tr><td><code>Overwrite original</code></td><td>Modifies the source file directly. A confirmation dialog is required.</td></tr>
+      </table>
+      <p>After saving, the app automatically reloads the output file so you can verify the metadata was removed.</p>
+    </section>
+
+    <section id="security">
+      <h2>Security</h2>
+      <p>Dropping a file into Aryber <strong>cannot execute code</strong>. The app never calls a shell, never evaluates file contents as code, and never runs PDF JavaScript or Office macros. The following threats are actively guarded against:</p>
+
+      <div class="security-grid">
+        <div class="security-card">
+          <div class="security-card__label">ZIP Bomb</div>
+          <div class="security-card__desc">Office ZIP entries are limited to 10 MB decompressed. Entries claiming larger sizes are rejected before allocation.</div>
+        </div>
+        <div class="security-card">
+          <div class="security-card__label">ZIP Slip</div>
+          <div class="security-card__desc">ZIP entry names are validated before processing. Absolute paths and <code>..</code> components are rejected.</div>
+        </div>
+        <div class="security-card">
+          <div class="security-card__label">Symlink attack</div>
+          <div class="security-card__desc">Files are checked with <code>symlink_metadata()</code> before any I/O. Symlinks are refused.</div>
+        </div>
+        <div class="security-card">
+          <div class="security-card__label">System path overwrite</div>
+          <div class="security-card__desc">Overwrite writes to <code>/etc/</code>, <code>/bin/</code>, <code>/system/</code>, etc. are blocked.</div>
+        </div>
+      </div>
+    </section>
+
+    <section id="limits">
+      <h2>File size limits</h2>
+      <p>Limits are <strong>per format</strong> because different parsers have different memory profiles. MP4/MOV only reads box headers so there is effectively no limit. Change values in <code>src-tauri/src/limits.rs</code>.</p>
+      <table>
+        <tr><th>Format</th><th>Limit</th><th>Why</th></tr>
+        <tr><td>Images (JPEG/PNG/WebP/HEIC)</td><td>2 GB</td><td>Entire file read into RAM</td></tr>
+        <tr><td>PDF</td><td>2 GB</td><td>Full object table loaded by lopdf</td></tr>
+        <tr><td>MP4 / MOV</td><td>No limit</td><td>Only box headers read — frames never loaded</td></tr>
+        <tr><td>WebM / MKV</td><td>50 GB</td><td>matroska streams but may buffer large segments</td></tr>
+        <tr><td>Office (DOCX/XLSX/PPTX)</td><td>2 GB</td><td>ZIP central directory loaded fully</td></tr>
+      </table>
+    </section>
+
+    <section id="dev-setup">
+      <h2>Dev setup</h2>
+      <h3>Prerequisites</h3>
+      <ul>
+        <li>Rust (rustc 1.75+) — <code>rustup update stable</code></li>
+        <li>Node.js 18+ and yarn</li>
+      </ul>
+      <h3>Commands</h3>
+      <pre><code>yarn install          # install JS deps (uses yarn.lock, no package-lock.json)
+yarn tauri dev        # hot-reload dev window
+yarn build            # frontend only (tsc + vite)
+cd src-tauri && cargo check   # Rust type check (fast)
+yarn tauri build      # production bundle</code></pre>
+    </section>
+
+    <section id="extending">
+      <h2>Extending</h2>
+      <h3>Add a file format (Inspector)</h3>
+      <ol>
+        <li>Add magic bytes rule in <code>detect_format()</code> inside <code>src-tauri/src/metadata/mod.rs</code></li>
+        <li>Add a size constant in <code>src-tauri/src/limits.rs</code></li>
+        <li>Create <code>src-tauri/src/metadata/&lt;format&gt;.rs</code> with <code>read_</code> and <code>remove_</code> functions</li>
+        <li>Add dispatch arms in <code>mod.rs</code></li>
+        <li>Add a category color in <code>src/components/atoms/CategoryBadge.tsx</code></li>
+      </ol>
+
+      <h3>Add a new feature / page</h3>
+      <ol>
+        <li>Add the key to <code>PageKey</code> in <code>src/types/index.ts</code></li>
+        <li>Create <code>src/pages/&lt;Name&gt;Page.tsx</code></li>
+        <li>Add to <code>PAGES</code> map and <code>NAV_ITEMS</code> array in <code>src/App.tsx</code></li>
+      </ol>
+
+      <h3>Add a subscription tier check</h3>
+      <p>Replace the <code>localStorage</code> stub in <code>src/hooks/useAppConfig.ts</code> with a server fetch. All feature gates already read from <code>config.features</code> — no other file needs to change.</p>
+    </section>
+
+    <section id="known-issues">
+      <h2>Known issues</h2>
+      <ul>
+        <li><strong>WebM/MKV removal:</strong> Not supported. Use <code>mkvpropedit</code> (mkvtoolnix) for in-place tag editing.</li>
+        <li><strong>HEIC removal:</strong> Not implemented — HEIF container needs platform-specific APIs.</li>
+        <li><strong>Non-standard MP4/MOV:</strong> The <code>mp4</code> crate v0.14 rejects some files. The app shows a warning instead of crashing.</li>
+        <li><strong>XMP tags:</strong> XMP is detected as an APP1 segment but individual XMP fields are not parsed.</li>
+        <li><strong>Batch remove:</strong> UI for removing across all loaded files at once is not yet built (config flag exists).</li>
+      </ul>
+    </section>
+
+  </main>
+</div>
+
+<script>
+  const sections = document.querySelectorAll("section[id]");
+  const links = document.querySelectorAll(".sidebar__link");
+  const io = new IntersectionObserver(entries => {
+    entries.forEach(e => {
+      if (e.isIntersecting) {
+        links.forEach(l => l.classList.remove("active"));
+        const a = document.querySelector(`.sidebar__link[href="#${e.target.id}"]`);
+        if (a) a.classList.add("active");
+      }
+    });
+  }, { threshold: 0.35 });
+  sections.forEach(s => io.observe(s));
+</script>
+</body>
+</html>

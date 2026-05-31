@@ -1,0 +1,432 @@
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body, #root {
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+}
+
+body {
+  background: #0f1117;
+  color: #e2e8f0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+/* ─── Root layout fills entire window ───────────────────────────────────── */
+
+.ant-layout {
+  height: 100vh !important;
+  width: 100vw !important;
+  overflow: hidden;
+}
+
+/* ─── Sidebar ────────────────────────────────────────────────────────────── */
+
+.ant-layout-sider {
+  position: relative !important;
+  height: 100vh !important;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Make the Ant Menu inside the sider scrollable if items overflow */
+.ant-layout-sider .ant-menu {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.sidebar__brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 14px 12px;
+  border-bottom: 1px solid #2e3347;
+  min-height: 60px;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.sidebar__logo {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #3b82f6 0%, #8b5cf6 100%);
+  color: #fff;
+  font-weight: 800;
+  font-size: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.sidebar__brand-text {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.sidebar__collapse-btn {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  cursor: pointer;
+  border-top: 1px solid #2e3347;
+  background: #13151f;
+  transition: background 0.15s;
+  flex-shrink: 0;
+  z-index: 1;
+}
+.sidebar__collapse-btn:hover { background: rgba(255,255,255,0.05); }
+
+/* ─── Right-side layout (header + content) ───────────────────────────────── */
+
+.ant-layout-content {
+  min-width: 0;
+}
+
+/* ─── Page header ────────────────────────────────────────────────────────── */
+
+.page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 24px;
+  height: 56px;
+  min-height: 56px;
+  background: #13151f;
+  border-bottom: 1px solid #2e3347;
+  flex-shrink: 0;
+}
+
+.page-header__title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.page-header__icon {
+  font-size: 18px;
+  color: #3b82f6;
+}
+
+/* ─── Scrollable page content ────────────────────────────────────────────── */
+
+.page-content {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 20px 24px 32px;
+  /* fills remaining height after the 56px header */
+  height: calc(100vh - 56px);
+}
+
+/* ─── Inspector page — no max-width cap ─────────────────────────────────── */
+
+.inspector-page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  height: 100%;
+}
+
+/* ─── Split: file list + metadata panel ─────────────────────────────────── */
+
+.inspector-split {
+  display: grid;
+  grid-template-columns: 260px 1fr;
+  gap: 14px;
+  /* stretch to fill remaining height so both panels scroll independently */
+  flex: 1;
+  min-height: 0;
+}
+
+.inspector-split__sidebar {
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.inspector-split__main {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  height: 100%;
+  overflow-y: auto;
+}
+
+/* ─── File list ──────────────────────────────────────────────────────────── */
+
+.file-list {
+  border: 1px solid #2e3347;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.file-list__item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 10px;
+  border-bottom: 1px solid #2e3347;
+  cursor: pointer;
+  transition: background 0.1s;
+  position: relative;
+}
+.file-list__item:last-child { border-bottom: none; }
+.file-list__item:hover { background: rgba(255,255,255,0.03); }
+.file-list__item--active { background: rgba(59,130,246,0.1) !important; }
+.file-list__item--error { opacity: 0.7; }
+
+.file-list__status {
+  flex-shrink: 0;
+  margin-top: 2px;
+  width: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.file-list__info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.file-list__name {
+  font-size: 12px;
+  font-weight: 500;
+  color: #e2e8f0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: block;
+}
+
+.file-list__error-text {
+  font-size: 11px;
+  color: #ef4444;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-list__remove {
+  flex-shrink: 0;
+  background: none;
+  border: none;
+  color: #4a5568;
+  cursor: pointer;
+  font-size: 11px;
+  padding: 2px 4px;
+  border-radius: 4px;
+  line-height: 1;
+  margin-top: 1px;
+  transition: color 0.1s, background 0.1s;
+}
+.file-list__remove:hover { color: #ef4444; background: rgba(239,68,68,0.1); }
+
+/* ─── Project Cleaner page (full-screen flex column) ─────────────────────── */
+
+.cleaner-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;        /* fills .page-content */
+  gap: 10px;
+  overflow: hidden;    /* table owns the inner scroll */
+}
+
+.cleaner-config {
+  flex-shrink: 0;
+  background: #1a1d27;
+  border: 1px solid #2e3347;
+  border-radius: 8px;
+  padding: 12px 16px;
+}
+
+.cleaner-config__dir {
+  display: flex;
+  align-items: center;
+  gap: 0;
+}
+
+.cleaner-config__dir-path {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  padding: 6px 12px;
+  background: #252836;
+  border: 1px solid #2e3347;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: border-color 0.15s;
+  min-width: 0;
+  overflow: hidden;
+}
+.cleaner-config__dir-path:hover { border-color: #3b82f6; }
+.cleaner-config__dir-path .ant-typography { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.cleaner-toolbar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 14px;
+  background: #1a1d27;
+  border: 1px solid #2e3347;
+  border-radius: 8px;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Results container — expands to fill remaining height */
+.cleaner-results {
+  flex: 1;
+  min-height: 0;
+  border: 1px solid #2e3347;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+/* Make antd Table fill its container */
+.cleaner-results .ant-table-wrapper,
+.cleaner-results .ant-spin-nested-loading,
+.cleaner-results .ant-spin-container,
+.cleaner-results .ant-table { height: 100%; }
+
+.cleaner-scanning {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.cleaner-summary {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+}
+.cleaner-summary__errors { display: flex; flex-direction: column; }
+
+/* ─── Pattern editor ─────────────────────────────────────────────────────── */
+
+.pattern-editor {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+
+/* ─── Drop zone ──────────────────────────────────────────────────────────── */
+
+.drop-zone {
+  border: 2px dashed #2e3347;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+  user-select: none;
+  flex-shrink: 0;
+}
+.drop-zone:hover, .drop-zone--dragging {
+  border-color: #3b82f6;
+  background: rgba(59,130,246,0.05);
+}
+.drop-zone__empty {
+  display: flex; flex-direction: column; align-items: center;
+  justify-content: center; padding: 44px 24px; gap: 4px; text-align: center;
+}
+.drop-zone__loading {
+  display: flex; flex-direction: row; align-items: center;
+  justify-content: center; padding: 12px 16px; gap: 8px;
+}
+.drop-zone--compact { border-style: solid; border-color: #2e3347; }
+.drop-zone__loaded {
+  display: flex; align-items: center; gap: 12px; padding: 10px 16px;
+}
+
+/* ─── Action toolbar ─────────────────────────────────────────────────────── */
+
+.action-toolbar {
+  display: flex; align-items: center; gap: 8px;
+  padding: 10px 14px; background: #1a1d27;
+  border: 1px solid #2e3347; border-radius: 8px; flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+/* ─── Metadata panel ─────────────────────────────────────────────────────── */
+
+.metadata-panel { display: flex; flex-direction: column; gap: 10px; }
+
+.metadata-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 52px 32px;
+  text-align: center;
+  gap: 10px;
+}
+.metadata-empty__icon {
+  font-size: 36px;
+  color: #22c55e;
+}
+.metadata-empty__title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #e2e8f0;
+}
+.metadata-empty__desc {
+  font-size: 13px;
+  color: #64748b;
+  max-width: 420px;
+  line-height: 1.6;
+}
+
+/* ─── Category group ─────────────────────────────────────────────────────── */
+
+.category-group { border: 1px solid #2e3347; border-radius: 8px; overflow: hidden; }
+.category-group__header {
+  display: flex; align-items: center; gap: 8px;
+  padding: 9px 14px; background: #1a1d27;
+  cursor: pointer; user-select: none; transition: background 0.1s;
+}
+.category-group__header:hover,
+.category-group__header--all-selected { background: #252836; }
+.category-group__hint { margin-left: auto; font-size: 11px; color: #4a5568; }
+.category-group__fields { display: flex; flex-direction: column; }
+
+/* ─── Field row ──────────────────────────────────────────────────────────── */
+
+.field-row {
+  display: grid;
+  grid-template-columns: 36px minmax(140px, 220px) 1fr;
+  align-items: start;
+  padding: 8px 14px;
+  border-top: 1px solid #2e3347;
+  cursor: pointer;
+  transition: background 0.1s;
+}
+.field-row:hover:not(.field-row--locked) { background: rgba(59,130,246,0.06); }
+.field-row--selected { background: rgba(59,130,246,0.1); }
+.field-row--locked { cursor: default; opacity: 0.55; }
+.field-row__check {
+  display: flex; align-items: flex-start;
+  justify-content: center; padding-top: 2px;
+}
+.field-row__key { padding-right: 16px; padding-top: 1px; }

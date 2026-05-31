@@ -1,0 +1,40 @@
+[package]
+name = "tauri-app"
+version = "0.1.0"
+description = "File Metadata Inspector"
+authors = ["you"]
+edition = "2021"
+
+[lib]
+name = "tauri_app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-opener = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-fs = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+anyhow = "1"
+
+# Image metadata
+kamadak-exif = "0.5"
+img-parts = "0.3"
+
+# PDF metadata
+lopdf = "0.34"
+
+# Video metadata (MP4/MOV)
+mp4 = "0.14"
+
+# Video metadata (WebM/MKV)
+matroska = "0.30"
+
+# Office metadata (DOCX/XLSX are ZIP + XML)
+zip = "2"
+quick-xml = { version = "0.37", features = ["serialize"] }
+
