@@ -96,7 +96,7 @@
     <div class="sidebar__section">Overview</div>
     <a href="#overview" class="sidebar__link active">What is Aryber</a>
 
-    <div class="sidebar__section">🧹 Storage Cleaner</div>
+    <div class="sidebar__section">🧹 Project Cleaner</div>
     <a href="#cleaner-how" class="sidebar__link">How it works</a>
     <a href="#cleaner-patterns" class="sidebar__link">Scan patterns</a>
     <a href="#cleaner-sorting" class="sidebar__link">Sorting</a>
@@ -113,7 +113,7 @@
     <a href="#limits" class="sidebar__link">File size limits</a>
 
     <div class="sidebar__section">Developer</div>
-    <a href="#dev-setup" class="sidebar__link">Dev setup</a>
+    <a href="#dev-setup" class="sidebar__link">Dev setup &amp; build</a>
     <a href="#extending" class="sidebar__link">Extending</a>
     <a href="#known-issues" class="sidebar__link">Known issues</a>
   </nav>
@@ -124,15 +124,15 @@
       <h1>Aryber</h1>
       <p class="hero__subtitle">Desktop app for disk cleanup and file metadata inspection — local, no cloud, no network.</p>
       <div class="hero__badges">
-        <span class="badge badge--blue">Tauri v2</span>
-        <span class="badge badge--green">React + Ant Design</span>
+        <span class="badge badge--blue">Tauri 2.12</span>
+        <span class="badge badge--green">React 19 + Ant Design 6</span>
         <span class="badge badge--purple">Rust backend</span>
-        <span class="badge badge--yellow">yarn · no npm</span>
+        <span class="badge badge--yellow">macOS · yarn</span>
       </div>
 
       <table style="margin-top:24px">
         <tr><th>Feature</th><th>What it does</th></tr>
-        <tr><td>🧹 Storage Cleaner</td><td>Scan a directory for junk (node_modules, build dirs, caches…), review with live disk sizes, bulk-delete</td></tr>
+        <tr><td>🧹 Project Cleaner</td><td>Scan a directory for junk (node_modules, build dirs, caches…), review with live disk sizes, bulk-delete</td></tr>
         <tr><td>🔍 File Inspector</td><td>Drop media/document files, read all hidden metadata fields, selectively strip them</td></tr>
       </table>
     </section>
@@ -142,8 +142,8 @@
     ════════════════════════════════════════════════════════════ -->
 
     <section id="cleaner-how">
-      <h2>🧹 Storage Cleaner — How it works</h2>
-      <p>Developer machines accumulate gigabytes of build artifacts, dependency trees, and cache directories that are safe to delete. The Cleaner scans a root folder for all matching entries, shows you their sizes as they load, and lets you permanently remove them in one click.</p>
+      <h2>🧹 Project Cleaner — How it works</h2>
+      <p>Developer machines accumulate gigabytes of build artifacts, dependency trees, and cache directories that are safe to delete. The Cleaner scans a root folder for all matching entries, shows you their sizes as <code>du</code> finishes for each one, and lets you permanently remove the ones you pick. Everything found starts selected.</p>
 
       <div class="flow">
         <div class="flow__step"><div class="flow__step-num">1</div><div class="flow__step-label">Pick directory</div></div>
@@ -169,7 +169,7 @@
       <table>
         <tr><th>Phase</th><th>What is shown</th></tr>
         <tr><td><code>idle</code></td><td>Config panel only — pick directory, set patterns</td></tr>
-        <tr><td><code>scanning</code></td><td>Config + spinner (if 0 results) or live-streaming results table</td></tr>
+        <tr><td><code>scanning</code></td><td>Config + spinner until the folder walk finishes, then toolbar + summary + results table</td></tr>
         <tr><td><code>ready</code></td><td>Config + action toolbar + storage summary bar + sortable results table</td></tr>
         <tr><td><code>deleting</code></td><td>Full-screen spinner while deletion runs</td></tr>
         <tr><td><code>done</code></td><td>Summary: deleted count, failed count, Rescan / Close buttons</td></tr>
@@ -178,7 +178,7 @@
 
     <section id="cleaner-patterns">
       <h2>🧹 Scan patterns</h2>
-      <p>Patterns are editable in the UI — add or remove tags before scanning. Changes apply to the next scan.</p>
+      <p>Patterns are editable in the UI — remove a chip with ×, or click + and type an exact name (<code>.cache</code>) or a suffix pattern (<code>*.log</code>). Changes apply to the next scan and last until the app restarts or you switch pages.</p>
 
       <table>
         <tr><th>Pattern</th><th>Targets</th></tr>
@@ -196,11 +196,11 @@
         <tr><td><code>vendor</code></td><td>PHP / Go dependency directories</td></tr>
         <tr><td><code>Pods</code></td><td>iOS CocoaPods dependencies</td></tr>
         <tr><td><code>.idea</code></td><td>JetBrains IDE settings</td></tr>
-        <tr><td><code>.flutter-plugins</code></td><td>Flutter plugin files</td></tr>
+        <tr><td><code>.flutter-plugins</code>, <code>.flutter-plugins-dependencies</code></td><td>Flutter plugin files</td></tr>
         <tr><td><code>*.log</code>, <code>*.tmp</code></td><td>Log and temporary files</td></tr>
       </table>
 
-      <div class="note"><strong>Note:</strong> <code>node_modules</code> and <code>.git</code> directories are never traversed inside — only their top-level occurrence is listed, to avoid thousands of duplicate entries.</div>
+      <div class="note"><strong>Note:</strong> once a folder matches, nothing inside it is listed separately. Symlinks are ignored. Unmatched <code>node_modules</code> and <code>.git</code> directories are never traversed inside — only their top-level occurrence is listed, to avoid thousands of duplicate entries.</div>
     </section>
 
     <section id="cleaner-sorting">
@@ -228,7 +228,7 @@
       <h3>Column header clicks</h3>
       <p>Click any column header (Type, Path, Size) to sort by that column. Click again to flip the direction. The active sort column always shows an arrow indicator. Selecting a preset also updates the column header.</p>
 
-      <div class="note"><strong>Tip:</strong> Items whose size is still loading sort to the bottom of the Size column until their size is known.</div>
+      <div class="note"><strong>Tip:</strong> The default sort is Path A→Z. Items whose size is still loading sort to the bottom when sorting largest-first, and to the top when sorting smallest-first.</div>
     </section>
 
     <section id="cleaner-summary">
@@ -312,7 +312,7 @@
 
     <section id="multi-file">
       <h2>🔍 Multi-file support</h2>
-      <p>Drop or pick up to <strong>10 files at once</strong> (free tier). All files load their metadata in parallel. Use the left panel to switch between files — each file has its own independent field selection.</p>
+      <p>Drop or pick up to <strong>10 files in total</strong> (free tier); extra files are dropped with a warning. All files load their metadata in parallel. Use the left panel to switch between files — each file has its own independent field selection.</p>
       <ul>
         <li>Files already in the list are skipped automatically (no duplicates)</li>
         <li>Each file shows a status icon: 🔵 loading · ✅ ready · 🔴 error</li>
@@ -324,13 +324,13 @@
 
     <section id="supported-formats">
       <h2>🔍 Supported formats</h2>
-      <p>Format is detected by <strong>magic bytes</strong> (first 12 bytes of the file), not by extension. A <code>.jpg</code> file that is actually a PNG will be correctly identified as PNG. If extension and content disagree, a warning field is shown.</p>
+      <p>Format is detected by <strong>magic bytes</strong> (first 12 bytes of the file), not by extension. If extension and content disagree, an <strong>Extension Mismatch</strong> warning field is shown (except for images, whose parser still follows the extension, so a mis-named image fails to load).</p>
 
       <div class="format-grid">
         <div class="format-card">
           <div class="format-card__icon">🖼</div>
           <div class="format-card__name">Images</div>
-          <div class="format-card__exts">jpg · jpeg · png · webp · heic · heif</div>
+          <div class="format-card__exts">jpg · jpeg · png · webp (heic detected, not parsed yet)</div>
           <div class="format-card__tags">
             <span class="tag tag--blue">EXIF</span><span class="tag tag--blue">GPS</span>
             <span class="tag tag--blue">IPTC</span><span class="tag tag--blue">ICC segment</span>
@@ -374,7 +374,8 @@
         </div>
       </div>
 
-      <div class="note"><strong>HEIC / WebM:</strong> Metadata is read and displayed but removal is not yet supported for these formats.</div>
+      <div class="note"><strong>WebM / MKV:</strong> metadata is read and displayed, but removal is not supported yet. <strong>HEIC:</strong> detected, but no fields are read yet and removal returns an error.</div>
+      <div class="caution"><strong>Images — EXIF is all-or-nothing:</strong> EXIF is stored as one binary block. Removing <em>any</em> EXIF field strips the whole block (camera, GPS, date taken…). Pixels are untouched. JPEG IPTC and comment segments can be removed separately.</div>
 
       <h3>About "Uncalibrated" color space</h3>
       <p>The EXIF <code>ColorSpace</code> tag only defines two values: <code>1 = sRGB</code> and <code>65535 = Uncalibrated</code>. Modern images from iPhones or cameras using Display P3 or Adobe RGB are tagged <code>65535</code> because the real color profile is stored in the ICC segment, not the EXIF tag. The app displays this as <em>"Uncalibrated / Wide-gamut (e.g. Display P3, Adobe RGB — see ICC profile)"</em> to avoid confusion.</p>
@@ -406,16 +407,22 @@
     <section id="save-options">
       <h2>🔍 Save options</h2>
       <table>
-        <tr><th>Button</th><th>What it does</th></tr>
-        <tr><td><code>Save as new file</code></td><td>Creates <code>&lt;name&gt;_cleaned.&lt;ext&gt;</code> in the same folder. Original is untouched.</td></tr>
-        <tr><td><code>Overwrite original</code></td><td>Modifies the source file directly. A confirmation dialog is required.</td></tr>
+        <tr><th>Toolbar control</th><th>What it does</th></tr>
+        <tr><td>Select all / Clear</td><td>Select every removable field of the active file / clear the selection</td></tr>
+        <tr><td>Refetch</td><td>Re-read metadata from disk</td></tr>
+        <tr><td><strong>Delete Props</strong></td><td>Opens the save dialog (needs at least one selected field)</td></tr>
+      </table>
+      <table>
+        <tr><th>Dialog option</th><th>What it does</th></tr>
+        <tr><td><code>Create new file</code> (default)</td><td>Writes <code>&lt;name&gt;_cleaned.&lt;ext&gt;</code> in the same folder. Original is untouched.</td></tr>
+        <tr><td><code>Override original file</code></td><td>Rewrites the source file directly — cannot be undone.</td></tr>
       </table>
       <p>After saving, the app automatically reloads the output file so you can verify the metadata was removed.</p>
     </section>
 
     <section id="security">
       <h2>Security</h2>
-      <p>Dropping a file into Aryber <strong>cannot execute code</strong>. The app never calls a shell, never evaluates file contents as code, and never runs PDF JavaScript or Office macros. The following threats are actively guarded against:</p>
+      <p>Dropping a file into Aryber <strong>cannot execute code</strong>. Metadata parsing never spawns processes, never evaluates file contents as code, and never runs PDF JavaScript or Office macros. (The Cleaner runs <code>du</code> with the path as a plain argument, never through a shell.) The following threats are actively guarded against:</p>
 
       <div class="security-grid">
         <div class="security-card">
@@ -451,18 +458,35 @@
     </section>
 
     <section id="dev-setup">
-      <h2>Dev setup</h2>
+      <h2>Dev setup &amp; macOS build</h2>
       <h3>Prerequisites</h3>
       <ul>
-        <li>Rust (rustc 1.75+) — <code>rustup update stable</code></li>
-        <li>Node.js 18+ and yarn</li>
+        <li>macOS 10.15+ with Xcode Command Line Tools — <code>xcode-select --install</code></li>
+        <li>Rust stable ≥ 1.77.2 — <code>rustup update stable</code></li>
+        <li>Node.js ≥ 20.19 (Vite 7) and Yarn 1.x</li>
+        <li>Tauri CLI is a dev dependency — no global install needed</li>
       </ul>
-      <h3>Commands</h3>
-      <pre><code>yarn install          # install JS deps (uses yarn.lock, no package-lock.json)
-yarn tauri dev        # hot-reload dev window
-yarn build            # frontend only (tsc + vite)
-cd src-tauri && cargo check   # Rust type check (fast)
-yarn tauri build      # production bundle</code></pre>
+      <h3>Develop</h3>
+      <pre><code>yarn install                 # JS deps (yarn.lock)
+yarn mac:dev                 # hot-reload dev window (= tauri dev)
+yarn build                   # frontend only (tsc + vite)
+cd src-tauri &amp;&amp; cargo check  # Rust type check
+yarn check                   # audit + tsc + eslint + secretlint (pre-push hook)</code></pre>
+      <h3>Build for macOS</h3>
+      <pre><code>yarn mac:build               # release .app + .dmg for this Mac
+yarn mac:build:app           # .app only
+yarn mac:build:dmg-styled    # DMG with Finder layout (needs Automation → Finder permission)
+yarn mac:build:debug         # debug .app (devtools on)
+yarn mac:setup               # once: rustup target add x86_64 + aarch64 apple-darwin
+yarn mac:build:intel         # Intel
+yarn mac:build:arm           # Apple Silicon
+yarn mac:build:universal     # one binary for both</code></pre>
+      <table>
+        <tr><th>Output</th><th>Path</th></tr>
+        <tr><td>Host build</td><td><code>src-tauri/target/release/bundle/macos/Aryber.app</code>, <code>…/bundle/dmg/Aryber_0.1.0_&lt;arch&gt;.dmg</code></td></tr>
+        <tr><td>Cross / universal build</td><td><code>src-tauri/target/&lt;target-triple&gt;/release/bundle/</code></td></tr>
+      </table>
+      <div class="note"><strong>Signing:</strong> builds are ad-hoc signed (<code>signingIdentity: "-"</code>). On another Mac, open the app the first time with right-click → Open, or <code>xattr -dr com.apple.quarantine Aryber.app</code>. For distribution set <code>APPLE_SIGNING_IDENTITY</code> and the notarization env vars (<code>APPLE_ID</code>, <code>APPLE_PASSWORD</code>, <code>APPLE_TEAM_ID</code>).</div>
     </section>
 
     <section id="extending">
@@ -491,7 +515,10 @@ yarn tauri build      # production bundle</code></pre>
       <h2>Known issues</h2>
       <ul>
         <li><strong>WebM/MKV removal:</strong> Not supported. Use <code>mkvpropedit</code> (mkvtoolnix) for in-place tag editing.</li>
-        <li><strong>HEIC removal:</strong> Not implemented — HEIF container needs platform-specific APIs.</li>
+        <li><strong>HEIC:</strong> Detected but not parsed — no fields shown, removal errors.</li>
+        <li><strong>Mis-named images:</strong> The image parser follows the extension, so e.g. a JPEG named <code>.png</code> fails to load.</li>
+        <li><strong>Large MP4 removal:</strong> Removal loads the whole file into memory (reading does not).</li>
+        <li><strong>Cleaner scan:</strong> Results appear after the whole folder walk finishes, not live. Patterns aren't saved between launches.</li>
         <li><strong>Non-standard MP4/MOV:</strong> The <code>mp4</code> crate v0.14 rejects some files. The app shows a warning instead of crashing.</li>
         <li><strong>XMP tags:</strong> XMP is detected as an APP1 segment but individual XMP fields are not parsed.</li>
         <li><strong>Batch remove:</strong> UI for removing across all loaded files at once is not yet built (config flag exists).</li>

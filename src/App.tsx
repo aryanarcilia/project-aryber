@@ -75,7 +75,7 @@ export default function App() {
         >
           {/* Brand */}
           <div className="sidebar__brand">
-            <div className="sidebar__logo">A</div>
+            <img className="sidebar__logo" src="/aryber-icon.svg" alt="" />
             {!collapsed && (
               <div className="sidebar__brand-text">
                 <Title level={5} style={{ margin: 0, color: "#e2e8f0", lineHeight: 1.2 }}>

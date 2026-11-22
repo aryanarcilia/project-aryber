@@ -1,7 +1,7 @@
-# 🧹 StorageTool
+# Aryber — User Guide
 
-A cross-platform desktop app (macOS) for managing disk space and inspecting file metadata. Built with **Tauri + React + TypeScript**.
-Also ships a standalone Bash CLI toolkit for headless/scripted workflows.
+A macOS desktop app for inspecting and stripping file metadata, and for cleaning build artifacts and caches out of project folders. Built with **Tauri 2 + React + TypeScript**; everything runs locally.
+It also ships a Bash TUI (`scripts/cleanup.sh`) for doing the cleanup from a terminal.
 
 ---
 
@@ -9,244 +9,234 @@ Also ships a standalone Bash CLI toolkit for headless/scripted workflows.
 
 | Tool | Type | Description |
 |---|---|---|
-| **Cleaner** (GUI) | Desktop app tab | Scan a directory for junk, review results, and bulk-delete |
-| **Inspector** (GUI) | Desktop app tab | Drop media/document files to read and strip embedded metadata |
-| `cleanup.sh` | Bash CLI | Interactive TUI for the same scan-and-delete workflow |
-| `calc-size.sh` | Bash CLI | Quick folder-size summary, sorted largest-first |
+| **File Metadata Inspector** | Desktop app page | Drop media/document files to read and strip embedded metadata |
+| **Project Cleaner** | Desktop app page | Scan a directory for junk, review results with sizes, bulk-delete |
+| `scripts/cleanup.sh` | Bash CLI | Interactive terminal UI for the same scan-and-delete workflow |
 
 ---
 
-## GUI — Desktop App
+## Desktop app
 
 ### Requirements
 
-- macOS (Apple Silicon or Intel)
-- Node.js ≥ 18 & Yarn
-- Rust + Tauri CLI (`cargo install tauri-cli`)
+- macOS 10.15 or later (Intel or Apple Silicon)
+- Xcode Command Line Tools (`xcode-select --install`)
+- Rust stable ≥ 1.77.2 (`rustup`)
+- Node.js ≥ 20.19 and Yarn 1.x
+
+The Tauri CLI comes from `node_modules` (`@tauri-apps/cli`); no global install needed.
 
 ### Run locally
 
 ```bash
 yarn install
-yarn tauri dev
+yarn mac:dev
 ```
 
 ### Build
 
 ```bash
-yarn tauri build
+yarn mac:build              # .app + .dmg for this Mac → src-tauri/target/release/bundle/
+yarn mac:build:app          # .app only
+yarn mac:setup              # once: add Intel + Apple Silicon Rust targets
+yarn mac:build:universal    # one binary for Intel + Apple Silicon
+yarn mac:build:intel        # Intel only
+yarn mac:build:arm          # Apple Silicon only
 ```
+
+Builds are ad-hoc signed. On a different Mac, open it the first time with right-click → **Open** (or `xattr -dr com.apple.quarantine Aryber.app`).
+
+### Navigation
+
+The left sidebar lists the two pages. The button at the bottom collapses it to icons only. The Inspector is shown at launch. Switching pages resets the other page.
 
 ---
 
-## GUI — Cleaner Tab
+## File Metadata Inspector
 
-Scan a folder for common junk (build artifacts, caches, IDE files, logs, etc.), review the results with live size loading, and permanently delete everything in one click.
+Drop one or more files to see every metadata field they carry, then strip the ones you choose.
+
+### Supported files
+
+Format is detected from the file's content (magic bytes), not its name.
+
+| Type | Extensions | What you can see | What you can remove |
+|---|---|---|---|
+| Images | jpg, jpeg, png, webp | All EXIF tags (camera, GPS, dates, exposure…); JPEG segments (JFIF, EXIF/XMP, ICC, IPTC, Adobe, comment) | EXIF (all-or-nothing), JPEG IPTC and comment segments |
+| HEIC | heic, heif | Detected only, no fields yet | — |
+| PDF | pdf | Every Info entry (Author, Creator, Producer, Title, dates…), plus PDF version and page count (read-only) | Any Info entry |
+| Video | mp4, mov, m4v | Duration, creation / modification time, Title / Year / Summary tags, tracks | Creation/modification time, tags |
+| Video | webm, mkv | Duration, title, date, muxing/writing app, tracks | Not supported yet |
+| Office | docx, xlsx, pptx (+ docm, xlsm, pptm) | Creator, last modified by, revision, dates, title, subject, keywords, company, manager, app version, page/word counts | Core properties, Application, Company, Manager |
+
+If a file's content doesn't match its extension, an **Extension Mismatch** warning appears at the top of the list.
 
 ### Workflow
 
-1. **Pick directory** — click the directory bar to open a native folder picker
-2. **Edit patterns** — add/remove scan patterns before scanning (persistent across sessions)
-3. **Scan** — click **Scan**; results stream in live as they are found
-4. **Review** — results appear in a sortable table with async disk sizes loading in the background
-5. **Select** — check/uncheck individual rows, or use **Select all** / **Clear**
-6. **Delete** — click **Delete N items** → confirm in the modal → items are permanently removed
+1. **Add files**: drag files onto the window, or click the drop zone to pick them
+   - Up to **10 files** in total (free tier). Over the limit you get a warning and only the files that fit are added.
+   - Files already in the list are skipped with an info message
+2. **Pick a file** in the left list. Icons: spinner = loading, red ! = error, green ✓ = ready, plus a blue badge with the number of fields you've selected.
+3. **Review metadata**: fields are grouped by category
+   - ☑ removable fields have a checkbox
+   - 🔒 locked fields (duration, page count, etc.) can't be removed
+   - Click a category header to select or deselect every removable field in it
+   - Values can be copied
+4. **Select fields**: tick them individually, or use **Select all** / **Clear**
+5. **Delete Props**: opens a dialog asking how to save
+   - **Create new file** (default): writes `filename_cleaned.ext` next to the original
+   - **Override original file**: rewrites the source file. This can't be undone.
+6. **Verify**: the app reloads the saved file so you can see the fields are gone
 
-### Scan Patterns (defaults)
+> **Images:** EXIF is stored as one block. Removing *any* EXIF field removes *all* of them (camera, GPS, date taken…). The dialog warns you about this. Image pixels are never changed.
+
+### Toolbar
+
+| Control | Description |
+|---|---|
+| N / M selected | Fields selected vs. removable fields |
+| Select all | Select every removable field in the active file |
+| Clear | Deselect everything |
+| Refetch | Re-read the file from disk |
+| Delete Props | Open the save dialog (needs at least one field selected) |
+
+The × on a file row only removes it from the list. The file on disk is untouched.
+
+---
+
+## Project Cleaner
+
+Scan a folder for common junk (build output, dependency folders, caches, IDE files, logs), check the sizes, and delete what you don't need.
+
+### Workflow
+
+1. **Pick directory**: click the directory bar to open a folder picker
+2. **Edit patterns**: remove a chip with ×, or click **+** and type a name (`.cache`) or a suffix pattern (`*.log`). Changes last until you restart the app or switch pages.
+3. **Scan**: results appear once the folder walk finishes. Sizes then load in the background, up to 6 at a time.
+4. **Review**: everything found starts **selected**. Uncheck what you want to keep, or use **Select all** / **Clear**.
+5. **Delete N items** → confirm **Delete permanently**
+6. **Summary**: shows how many items were deleted and any failures with the reason. **Rescan** runs the same scan again; **Close** resets.
+
+> **Deletion is permanent**: items don't go to the Trash.
+
+### How matching works
+
+- A plain pattern matches files or folders with exactly that name (`node_modules`, `.DS_Store`)
+- A `*` pattern matches names ending with the rest (`*.log` → `server.log`)
+- Once a folder matches, nothing inside it is listed separately
+- Unmatched `node_modules` and `.git` folders are skipped, never searched inside
+- Symbolic links are ignored and never deleted
+
+### Default patterns
 
 | Pattern | Targets |
 |---|---|
 | `node_modules` | JS/Node.js dependencies |
-| `.DS_Store` | macOS metadata files |
-| `build/`, `dist/` | Build output directories |
-| `.cache/` | General cache directories |
-| `.gradle/` | Android / Gradle build cache |
-| `.dart_tool/` | Flutter/Dart tool directory |
-| `__pycache__/` | Python bytecode cache |
-| `.pytest_cache/` | Python test cache |
-| `.next/` | Next.js build output |
-| `.nuxt/` | Nuxt.js build output |
-| `.parcel-cache/` | Parcel bundler cache |
-| `vendor/` | PHP / Go dependencies |
-| `Pods/` | iOS CocoaPods dependencies |
-| `.idea/` | JetBrains IDE settings |
-| `.flutter-plugins` | Flutter plugin files |
-| `*.log` | Log files |
-| `*.tmp` | Temporary files |
+| `.DS_Store` | macOS Finder metadata |
+| `build`, `dist` | Build output |
+| `.cache` | General caches |
+| `.gradle` | Android / Gradle build cache |
+| `.dart_tool` | Flutter/Dart tool directory |
+| `__pycache__`, `.pytest_cache` | Python caches |
+| `.next`, `.nuxt` | Next.js / Nuxt build output |
+| `.parcel-cache` | Parcel bundler cache |
+| `vendor` | PHP / Go dependencies |
+| `Pods` | iOS CocoaPods dependencies |
+| `.idea` | JetBrains IDE settings |
+| `.flutter-plugins`, `.flutter-plugins-dependencies` | Flutter plugin files |
+| `*.log`, `*.tmp` | Log and temporary files |
 
-Patterns are fully editable in the UI. Changes are saved per session.
+### Sorting
 
-### Results Table — Sorting
+**Sort toolbar** (above the table):
+- **Sort by** dropdown presets: `Size ↓ (largest)`, `Size ↑ (smallest)`, `Path A→Z`, `Path Z→A`, `Type`. It shows "Custom" if you've picked something else via the headers.
+- **↑ / ↓ buttons** switch the current column between ascending and descending
 
-The results table supports sorting by any column. Sorting can be changed in two ways:
+**Column headers**: click Type, Path or Size to sort by it; click again to reverse.
 
-**Sort toolbar** (strip above the table):
-- **Dropdown** — quick-sort presets:
-  - `Size ↓ (largest)` — largest items first (most useful for cleanup decisions)
-  - `Size ↑ (smallest)` — smallest items first
-  - `Path A→Z` / `Path Z→A` — alphabetical by relative path
-  - `Type` — directories before files
-- **Asc ↑ / Desc ↓ buttons** — flip the current sort direction
+The default sort is Path A→Z. Items whose size is still loading go to the bottom when sorting largest-first and to the top when sorting smallest-first.
 
-**Column headers** — click any column header (Type, Path, Size) to sort by that column; click again to reverse. The active sort column is always indicated by an arrow.
+### Storage summary
 
-> Items whose size is still loading sort to the bottom until their size is known.
-
-### Storage Summary Bar
-
-A summary strip is displayed between the toolbar and the results table whenever a scan has produced results:
+Shown above the table whenever there are results:
 
 | Field | Description |
 |---|---|
-| **Total found** | Sum of all discovered item sizes (items still loading are excluded) |
-| **Selected to delete** | Sum of sizes for currently checked items only |
-| **+N loading…** | Shown when N items are still awaiting their `du` size result |
-
-The "Selected to delete" value turns **red** as soon as any items are selected.
+| **Total found** | Sum of all sizes known so far |
+| **Selected to delete** | Sum of sizes of checked items, red when above zero |
+| **+N loading…** | Items still waiting for their size (or whose size couldn't be read) |
 
 ---
 
-## GUI — Inspector Tab
+## CLI — `scripts/cleanup.sh`
 
-Drop one or more media or document files to read all embedded metadata fields and selectively remove them.
-
-### Supported file types
-
-Any file type supported by the underlying `exiftool`-compatible Rust backend (common: JPEG, PNG, MP4, MOV, PDF, etc.).
-
-### Workflow
-
-1. **Drop files** — drag files onto the drop zone, or click to open a file picker
-   - Up to **N files per batch** (configurable; default enforced with a warning toast)
-   - Duplicate paths are silently skipped with an info toast
-2. **Browse** — click files in the left sidebar to switch the active file
-3. **Review metadata** — fields are grouped by category (e.g., EXIF, IPTC, XMP, File)
-   - `removable` fields are shown with checkboxes
-   - Non-removable / system fields are shown read-only
-4. **Select fields to remove** — click individual checkboxes, or use **Select all** / **Clear** in the toolbar; clicking a category header toggles all removable fields in that category
-5. **Remove** — choose **Overwrite** (replace original) or **Save copy** (write a new file alongside the original)
-6. **Verify** — the app automatically reloads the saved file so you can confirm fields were removed
-
-### Toolbar actions
-
-| Action | Description |
-|---|---|
-| Select all | Mark all removable fields in the active file |
-| Clear | Deselect all fields |
-| Refresh | Re-read metadata from disk for the active file |
-| Remove (overwrite) | Strip selected fields and overwrite the original file |
-| Remove (save copy) | Strip selected fields and save as a new file |
-
----
-
-## CLI — `cleanup.sh`
-
-Interactive terminal TUI for the same scan-and-delete workflow, with no GUI dependencies.
+The same scan-and-delete workflow in the terminal, no GUI required. Uses the same default patterns.
 
 ### Usage
 
 ```bash
-# Scan current directory
-./cleanup.sh
-
-# Scan a specific directory
-./cleanup.sh ~/Projects
-./cleanup.sh /Volumes/PLExt/Projects
+./scripts/cleanup.sh              # current directory
+./scripts/cleanup.sh ~/Projects   # a specific directory
 ```
 
 ### Controls
 
 | Key | Action |
 |---|---|
-| `↑` / `↓` | Move cursor up / down |
-| `j` / `k` | Move cursor down / up (vim-style) |
-| `Space` | Toggle select / deselect (auto-advances cursor) |
-| `A` | Select all items |
-| `D` | Deselect all items |
-| `Enter` | Delete selected items (asks for confirmation) |
-| `R` | Re-scan the directory |
-| `Q` or `Esc` | Quit |
+| `↑` / `↓` or `k` / `j` | Move cursor |
+| `PgUp` / `PgDn`, `Home` / `End` | Jump |
+| `Space` | Toggle selection (cursor moves down) |
+| `a` | Select all |
+| `d` | Deselect all |
+| `Enter` | Delete selected (asks `y/N`) |
+| `r` | Rescan |
+| `q` or `Esc` | Quit |
 
 ### How it works
 
-1. **Phase 1 — Find**: Scans for all matching patterns with a live spinner
-2. **Phase 2 — Size**: Calculates disk size of each found item with a progress bar
-3. **Select**: Use arrow keys + Space to mark items for deletion
-4. **Delete**: Press `Enter` → confirm with `y` → items are removed
+1. **Find**: searches each pattern with a spinner (never inside `node_modules` / `.git`)
+2. **Size**: runs `du -sh` on each match with a progress bar
+3. **Select** with the keys above
+4. **Delete**: `Enter` → `y`. Each item reports `[OK]`, `[!!]` (permission denied, try sudo) or `[--]` (already gone), then the directory is rescanned.
 
-> `node_modules` and `.git` directories are never searched *inside* — only top-level instances are listed to avoid duplicate entries.
-
-### Example output
+### Example
 
 ```
   Storage Cleanup  |  /Users/me/Projects
   ↑↓ move   (space) select   (a) all   (d) none   (enter) delete   (r) rescan   (q) quit
 ────────────────────────────────────────────────────────────────────────────────────
-   [*]  DIR  node_modules    my-app              245MB
- > [ ]  DIR  node_modules    another-app          89MB
-   [*]  DIR  build           web-project          12MB
-   [ ] FILE  .DS_Store       docs                  8KB
+   [*]  DIR  my-app/node_modules                                   245M
+ > [ ]  DIR  another-app/node_modules                               89M
+   [*]  DIR  web-project/build                                      12M
+   [ ] FILE  docs/.DS_Store                                        8.0K
 ────────────────────────────────────────────────────────────────────────────────────
   Selected: 2 / 4 items
 ```
 
 ---
 
-## CLI — `calc-size.sh`
-
-Quickly shows the size of every subfolder in a directory, sorted largest to smallest.
-
-### Usage
-
-```bash
-./calc-size.sh
-./calc-size.sh ~/Projects
-```
-
-### Example output
-
-```
-Folder sizes in: /Users/me/Projects
-==================================================
-2.1G       my-app
-845M       another-app
-120M       web-project
---------------------------------------------------
-Total: 3.1G
-```
-
----
-
-## Architecture (GUI)
+## Architecture (summary)
 
 ```
 src/
-├── pages/
-│   ├── CleanerPage.tsx       # Cleaner tab — scan, select, delete
-│   └── InspectorPage.tsx     # Inspector tab — metadata read & strip
+├── pages/          InspectorPage.tsx, CleanerPage.tsx
 ├── components/
-│   ├── organisms/
-│   │   ├── ScanResultsList   # Sortable virtual table + sort toolbar
-│   │   ├── ActionToolbar     # Inspector toolbar (select/remove actions)
-│   │   ├── DropZone          # File drop target for Inspector
-│   │   ├── FileList          # Inspector sidebar file list
-│   │   └── MetadataPanel     # Categorised metadata field viewer
-│   ├── molecules/
-│   │   ├── PatternEditor     # Editable scan-pattern tag list
-│   │   ├── CategoryGroup     # Metadata field group with toggle header
-│   │   └── FieldRow          # Single metadata field row with checkbox
-│   └── atoms/                # Low-level reusable UI primitives
-├── utils/
-│   └── size.ts               # parseSize (du string → bytes), formatBytes
-├── hooks/
-│   └── useAppConfig.ts       # Feature flags / runtime config
-└── types/
-    └── index.ts              # Shared TypeScript types
-src-tauri/                    # Rust backend (Tauri commands)
-scripts/
-├── cleanup.sh
-└── calc-size.sh
+│   ├── organisms/  DropZone, FileList, MetadataPanel, ActionToolbar, ScanResultsList
+│   ├── molecules/  FieldRow, CategoryGroup, PatternEditor
+│   └── atoms/      CategoryBadge, FileTypeBadge
+├── config/         Subscription tiers + feature flags
+├── hooks/          useAppConfig
+├── utils/          size.ts (parseSize, formatBytes)
+└── types/          Shared TypeScript types
+src-tauri/src/
+├── lib.rs          Tauri builder + command registration
+├── cleaner.rs      scan_directory, get_item_size, delete_items, get_default_patterns
+├── limits.rs       Per-format size limits
+└── metadata/       image, pdf, video, office readers/removers + format detection
+scripts/cleanup.sh  Bash TUI
 ```
+
+Full developer reference: [docs/ai/technical.md](../ai/technical.md).
 
 ---
 
@@ -254,7 +244,8 @@ scripts/
 
 | Layer | Requirement |
 |---|---|
-| macOS | 12 Monterey or later |
-| Bash scripts | bash 3.2+ (macOS default) — no `declare -A`, no `mapfile` |
-| Node.js | ≥ 18 |
-| Rust | stable (latest) |
+| macOS | 10.15 Catalina or later; Intel and Apple Silicon (universal build available) |
+| Bash script | bash 3.2+ (macOS default): no `declare -A`, no `mapfile` |
+| Node.js | ≥ 20.19 |
+| Rust | stable ≥ 1.77.2 |
+| Tauri | 2.12 (stable) |

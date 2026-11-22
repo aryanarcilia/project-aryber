@@ -1,22 +1,23 @@
 [package]
-name = "tauri-app"
+name = "aryber"
 version = "0.1.0"
-description = "File Metadata Inspector"
-authors = ["you"]
+description = "Aryber — file metadata inspector and project cleaner"
+authors = ["PhucLe"]
 edition = "2021"
+rust-version = "1.77.2"
 
 [lib]
 name = "tauri_app_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
-tauri-build = { version = "2", features = [] }
+tauri-build = { version = "2.7.6", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
-tauri-plugin-opener = "2"
-tauri-plugin-dialog = "2"
-tauri-plugin-fs = "2"
+tauri = { version = "2.12.7", features = [] }
+tauri-plugin-opener = "2.7.3"
+tauri-plugin-dialog = "2.8.4"
+tauri-plugin-fs = "2.7.1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 anyhow = "1"

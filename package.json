@@ -8,15 +8,26 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
+    "tauri:dev": "tauri dev",
+    "tauri:build": "tauri build",
+    "mac:setup": "rustup target add x86_64-apple-darwin aarch64-apple-darwin",
+    "mac:dev": "tauri dev",
+    "mac:build": "tauri build --bundles app,dmg --ci",
+    "mac:build:app": "tauri build --bundles app",
+    "mac:build:dmg-styled": "tauri build --bundles app,dmg",
+    "mac:build:intel": "tauri build --target x86_64-apple-darwin --bundles app,dmg --ci",
+    "mac:build:arm": "tauri build --target aarch64-apple-darwin --bundles app,dmg --ci",
+    "mac:build:universal": "tauri build --target universal-apple-darwin --bundles app,dmg --ci",
+    "mac:build:debug": "tauri build --debug --bundles app",
     "check": "yarn audit && tsc --noEmit && eslint . && secretlint \"**/*\"",
     "prepare": "husky"
   },
   "dependencies": {
     "@ant-design/icons": "^6.2.5",
-    "@tauri-apps/api": "^2",
-    "@tauri-apps/plugin-dialog": "^2.7.1",
-    "@tauri-apps/plugin-fs": "^2.5.1",
-    "@tauri-apps/plugin-opener": "^2",
+    "@tauri-apps/api": "^2.12.5",
+    "@tauri-apps/plugin-dialog": "^2.8.4",
+    "@tauri-apps/plugin-fs": "^2.7.1",
+    "@tauri-apps/plugin-opener": "^2.7.3",
     "antd": "^6.4.3",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
@@ -24,7 +35,7 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@secretlint/secretlint-rule-preset-recommend": "^13.0.2",
-    "@tauri-apps/cli": "^2",
+    "@tauri-apps/cli": "^2.12.6",
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",
     "@vitejs/plugin-react": "^4.6.0",
@@ -37,5 +48,8 @@
     "typescript": "~5.8.3",
     "typescript-eslint": "^8.60.0",
     "vite": "^7.0.4"
+  },
+  "engines": {
+    "node": ">=20.19"
   }
 }
