@@ -31,18 +31,18 @@ export interface FileEntry {
   error?: string;
 }
 
-export type PageKey = "inspector" | "cleaner";
+export type PageKey = "overview" | "inspector" | "cleaner" | "display" | "fans" | "activity";
 
 // ── Project Cleaner types ─────────────────────────────────────────────────
 
 export interface CleanerFoundItem {
-  /** Stable React key */
-  id: string;
+  /** Index in the backend scan snapshot */
+  id: number;
   path: string;
   relative_path: string;
   item_type: "dir" | "file";
-  /** null while du is still running */
-  size: string | null;
+  /** Allocated bytes, null while pending, -1 if unavailable */
+  size: number | null;
   selected: boolean;
 }
 
@@ -52,9 +52,15 @@ export interface DeleteResultItem {
   note?: string;
 }
 
-export interface NavItem {
-  key: PageKey;
-  label: string;
-  icon: React.ReactNode;
-  description: string;
+export interface Activity {
+  tool: "cleaner" | "inspector";
+  title: string;
+  detail: string;
+  time: Date;
+}
+
+export interface ToolProps {
+  page: PageKey;
+  navigate: (page: PageKey) => void;
+  record: (tool: Activity["tool"], title: string, detail: string) => void;
 }

@@ -91,11 +91,20 @@ Error: *"File is too large (X MB) for a <label>. Maximum is Y MB."*
 ### Images — JPEG, PNG, WebP (`file_type: "Image"`)
 - `img-parts` extracts the raw EXIF block; `kamadak-exif` parses it
 - Every EXIF tag → one field, category `EXIF/<ifd>` (`EXIF/0` = primary image incl. Exif and GPS sub-IFD tags, `EXIF/1` = thumbnail), **all removable**
-- JPEG only: APP/COM segments listed in category `Segment` with value "N bytes" (skips SOI, EOI, SOS, DQT, SOF0, DHT; skips names already present). Removable: `APP1 (EXIF/XMP)`, `APP13 (IPTC)`, `COM (Comment)`. Locked: `APP0 (JFIF)`, `APP2 (ICC Profile)`, `APP14 (Adobe)`, others (`Segment 0xNN`).
+- JPEG only: APP/COM segments listed in category `Segment` with value "N bytes" (skips image-structure markers: SOI, EOI, SOS, DQT, DRI, all SOFn incl. progressive SOF2, DHT, DAC; skips names already present). Removable: `APP1 (EXIF/XMP)`, `APP13 (IPTC)`, `COM (Comment)`. Locked: `APP0 (JFIF)`, `APP2 (ICC Profile)`, `APP14 (Adobe)`, others (`Segment 0xNN`).
+- C2PA / Content Credentials: JPEG APP11 segments starting with `JP` (JUMBF), PNG `caBX` chunks, WebP `C2PA` chunks are merged into one field `C2PA Manifest` (category `C2PA`, removable). Value shows total bytes, block count and a best-effort signer hint (known names found in the raw bytes; signatures are not validated). JUMBF APP11 segments are not repeated in the `Segment` list.
+- Provenance (`metadata/provenance.rs`, official `c2pa` crate 0.90, offline — no HTTP features, rust-native crypto): read-only rows in category `C2PA`:
+  - `C2PA Summary`: verdict (AI-generated = IPTC `trainedAlgorithmic*`; synthetic non-AI = other algorithmic/synthetic types) · layer count · signature state (trusted / valid / intact-but-untrusted / failed)
+  - `C2PA Validation issues`: validation status codes, if any
+  - Per layer, newest first, numbered so `[1]` is the original: `[n] Generator`, `Signed by`, `Signed at`, `Actions`, `Source type`, `Ingredients`. The chain follows `parentOf` ingredients from the active manifest
+  - `C2PA Remote manifest`: file only references an online manifest (XMP `dcterms:provenance`); it is not fetched
+- XMP: an uncompressed `<x:xmpmeta>` packet found anywhere in the file → `XMP Packet` (removable for JPEG/PNG/WebP) plus read-only `XMP:*` rows: CreatorTool, CreateDate, ModifyDate, DigitalSourceType, dcterms:provenance, DocumentID, OriginalDocumentID, Credit, Creator, History (`stEvt:action (softwareAgent)` steps)
+- SynthID (`provenance::synthid_hint`): **inference from metadata only**, pixels are never analysed. Row `SynthID` in category `AI Watermark` when C2PA/XMP values declare AI content (`trainedAlgorithmic*`, "Google AI", "AI generated"): "Likely present" if a SynthID vendor is named (Google/Gemini/Imagen, OpenAI/ChatGPT/DALL·E/Sora), otherwise "Unknown". No row when metadata has no AI signal; that is not evidence of absence
+- HEIC/HEIF: EXIF read via `kamadak-exif` `read_from_container` (read-only); C2PA and XMP rows as above
 - Readability rewrites via `enrich_exif_value()`: `ColorSpace` (uncalibrated → wide-gamut note), `MeteringMode`, `ExposureProgram`
 
 ### HEIC (`file_type: "Image (HEIC)"`)
-- Detected, but no parser is wired up, so the field list is **empty** ("No metadata found"). Removal returns an error.
+- EXIF, C2PA provenance and XMP are read (all read-only). Removal returns an error.
 
 ### PDF (`file_type: "PDF"`)
 - `lopdf`. Every key of the trailer `/Info` dictionary → field in `PDF Info` (removable). Typically Title, Author, Subject, Keywords, Creator, Producer, CreationDate, ModDate.
@@ -140,6 +149,7 @@ Toolbar (`ActionToolbar.tsx`), shown when the active file is ready:
 | Select all | Selects every removable field of the active file |
 | Clear | Clears the selection |
 | Refetch | Re-reads metadata from disk, resets the selection, "Metadata refreshed." toast |
+| Check SynthID | Images only. Confirm modal (warns the file will be uploaded to Google) → `revealItemInDir(path)` + `openUrl(SYNTHID_CHECK_URL)` (config, currently deepmind.google/synthid). The app itself sends nothing; the user uploads manually |
 | **Delete Props** (danger) | Opens the save-mode modal; disabled with no selection or while saving |
 
 Modal "Delete N selected properties":
@@ -157,8 +167,8 @@ Modal "Delete N selected properties":
 
 | Format | How |
 |---|---|
-| JPEG | Any EXIF key or `APP1` → `set_exif(None)`; `APP13 (IPTC)` → drop 0xED segments; `COM (Comment)` → drop 0xFE segments |
-| PNG / WebP | Any EXIF key → `set_exif(None)` |
+| JPEG | Any EXIF key or `APP1` → `set_exif(None)`; `APP13 (IPTC)` → drop 0xED segments; `COM (Comment)` → drop 0xFE segments; `C2PA Manifest` → drop APP11 JUMBF segments; `XMP Packet` → drop APP1 segments with the XMP namespace prefix |
+| PNG / WebP | Any EXIF key → `set_exif(None)`; `C2PA Manifest` → drop PNG `caBX` / WebP `C2PA` chunks; `XMP Packet` → drop PNG `iTXt` `XML:com.adobe.xmp` / WebP `XMP ` chunk |
 | HEIC | Error "Unsupported image format" |
 | PDF | Remove the selected keys from `/Info`, `doc.save()` |
 | MP4 / MOV | Whole file read into memory, then byte patches: Creation/Modification Time → zero the first `mvhd` timestamps; Title/Year/Summary → rename the first `ilst` box to `free` and zero its payload |
@@ -336,9 +346,11 @@ Local testing: `localStorage.setItem("aryber_tier", "pro")`, then reload. `batch
 
 ## Known limitations
 
-- HEIC: detected but no fields read, removal errors
+- HEIC: read-only (EXIF, C2PA, XMP); removal errors
 - WebM/MKV: read-only
-- Image EXIF removal is all-or-nothing; XMP inside APP1 is not parsed into fields
+- Image EXIF removal is all-or-nothing; XMP inside APP1 is not parsed into fields (only provenance-relevant XMP properties are shown; compressed PNG `iTXt` XMP is not found)
+- No offline SynthID detection exists (no public decoder or API as of 2026-11); the `SynthID` row is a metadata inference.
+- C2PA removal only drops the embedded manifest. Invisible pixel watermarks (e.g. SynthID) are out of scope, and removing `C2PA Manifest` alone leaves the XMP `dcterms:provenance` link to an online copy (remove `XMP Packet` too); soft-binding lookups can still identify the image
 - Image parser keyed on extension: mis-named images fail instead of showing the mismatch warning
 - MP4 removal loads the whole file into RAM; `mp4` crate v0.14 rejects some non-standard MOVs (warning shown on read)
 - Cleaner scan results arrive after the walk finishes, not live

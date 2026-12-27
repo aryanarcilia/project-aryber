@@ -23,22 +23,24 @@ export function CategoryGroup({
 
   return (
     <div className="category-group">
-      <div
+      <button
+        disabled={!removable.length}
+        aria-pressed={allSelected}
         className={`category-group__header ${allSelected ? "category-group__header--all-selected" : ""}`}
         onClick={() => onToggleCategory(category)}
       >
         <CategoryBadge category={category} />
         <Badge
           count={fields.length}
-          style={{ backgroundColor: "#2e3347", color: "#94a3b8", boxShadow: "none", marginLeft: 6 }}
+          style={{ backgroundColor: "var(--line)", color: "var(--secondary)", boxShadow: "none", marginLeft: 6 }}
           overflowCount={999}
         />
         {removable.length > 0 && (
           <span className="category-group__hint">
-            Click to {allSelected ? "deselect" : "select"} all
+            {allSelected ? "Deselect" : "Select"} all
           </span>
         )}
-      </div>
+      </button>
       <div className="category-group__fields">
         {fields.map((field) => (
           <FieldRow

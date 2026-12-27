@@ -19,17 +19,18 @@ export function FieldRow({ field, selected, onToggle }: Props) {
       <div className="field-row__check">
         {field.removable ? (
           <Checkbox
+            aria-label={field.key}
             checked={selected}
             onChange={() => onToggle(field.key)}
             onClick={(e) => e.stopPropagation()}
           />
         ) : (
-          <LockOutlined style={{ color: "#4a5568", fontSize: 12 }} />
+          <LockOutlined style={{ color: "var(--muted)", fontSize: 12 }} />
         )}
       </div>
 
       <div className="field-row__key">
-        <Text strong style={{ color: "#e2e8f0", fontSize: 13 }}>
+        <Text strong style={{ color: "var(--ink)", fontSize: 13 }}>
           {field.key}
         </Text>
       </div>
@@ -38,8 +39,8 @@ export function FieldRow({ field, selected, onToggle }: Props) {
         <Text
           copyable={{ text: field.value }}
           style={{
-            color: "#94a3b8",
-            fontSize: 12,
+            color: "var(--secondary)",
+            fontSize: 13,
             fontFamily: "'SF Mono', 'Fira Code', monospace",
             wordBreak: "break-all",
             whiteSpace: "pre-wrap",

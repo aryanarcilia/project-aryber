@@ -1,6 +1,7 @@
 pub mod image;
 pub mod office;
 pub mod pdf;
+pub mod provenance;
 pub mod types;
 pub mod video;
 

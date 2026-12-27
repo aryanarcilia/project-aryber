@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Aryber — file metadata inspector and project cleaner"
 authors = ["PhucLe"]
 edition = "2021"
-rust-version = "1.77.2"
+rust-version = "1.88"
 
 [lib]
 name = "tauri_app_lib"
@@ -38,4 +38,12 @@ matroska = "0.30"
 # Office metadata (DOCX/XLSX are ZIP + XML)
 zip = "2"
 quick-xml = { version = "0.37", features = ["serialize"] }
+c2pa = { version = "0.90.0", default-features = false, features = ["rust_native_crypto"] }
 
+
+memchr = "2"
+tokio = { version = "1", features = ["sync"] }
+rustix = { version = "1", features = ["fs"] }
+
+[dev-dependencies]
+tempfile = "3"

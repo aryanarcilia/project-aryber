@@ -1,405 +1,250 @@
-import { useState, useRef, useCallback, useMemo } from "react";
-import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import { lazy, Suspense, useRef, useState } from "react";
+import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
+import { allFolders, jobId } from "../config/scope";
+import { ScanScope } from "../components/molecules/ScanScope";
 import { open } from "@tauri-apps/plugin-dialog";
-import {
-  Button, Space, Typography, Divider, Modal, Alert, Result, Spin, Badge,
-} from "antd";
-import {
-  FolderOpenOutlined, PlayCircleOutlined, DeleteOutlined,
-  ReloadOutlined, CheckCircleOutlined, WarningOutlined,
-} from "@ant-design/icons";
-import { PatternEditor } from "../components/molecules/PatternEditor";
-import { ScanResultsList } from "../components/organisms/ScanResultsList";
-import type { CleanerFoundItem, DeleteResultItem } from "../types";
-import { parseSize, formatBytes } from "../utils/size";
+import { Alert, Button, Modal, Progress, Result, Spin } from "antd";
+import { ArrowLeft, FolderOpen, FolderSearch, HardDrive, RefreshCw, ScanLine, Trash2 } from "lucide-react";
+import { ScanCategories } from "../components/molecules/ScanCategories";
+import { defaultPatterns } from "../config/patterns";
+import type { CleanerFoundItem, DeleteResultItem, ToolProps } from "../types";
+import { formatBytes } from "../utils/size";
 
-const { Text } = Typography;
+const ScanResultsList = lazy(() => import("../components/organisms/ScanResultsList").then(m => ({ default: m.ScanResultsList })));
+
+const PatternEditor = lazy(() => import("../components/molecules/PatternEditor").then(m => ({ default: m.PatternEditor })));
+
+const SizeMap = lazy(() => import("../components/organisms/SizeMap").then(m => ({ default: m.SizeMap })));
 
 type Phase = "idle" | "scanning" | "ready" | "deleting" | "done";
+type ScanEvent =
+  | { kind: "found"; items: Omit<CleanerFoundItem, "selected">[] }
+  | { kind: "measured"; sizes: [number, number | null][] }
+  | { kind: "walked"; skipped: number }
+  | { kind: "done" };
 
-let idCounter = 0;
-const uid = () => String(++idCounter);
-
-const SIZE_CONCURRENCY = 6;
-
-const DEFAULT_PATTERNS: string[] = [
-  "node_modules", ".DS_Store", "build", "dist", ".cache",
-  ".gradle", ".dart_tool", "__pycache__", ".pytest_cache",
-  ".next", ".nuxt", ".parcel-cache", "vendor", "Pods",
-  ".idea", ".flutter-plugins", ".flutter-plugins-dependencies",
-  "*.log", "*.tmp",
-];
-
-export function CleanerPage() {
-  const [directory, setDirectory] = useState<string>("");
-  const [patterns, setPatterns] = useState<string[]>(DEFAULT_PATTERNS);
+export function CleanerPage({ page, navigate, record }: ToolProps) {
+  const [directory, setDirectory] = useState("");
+  const [patterns, setPatterns] = useState(defaultPatterns);
+  const [editing, setEditing] = useState(false);
   const [items, setItems] = useState<CleanerFoundItem[]>([]);
   const [phase, setPhase] = useState<Phase>("idle");
   const [deleteResults, setDeleteResults] = useState<DeleteResultItem[]>([]);
   const [deleteModal, setDeleteModal] = useState(false);
-
-  const itemsRef = useRef<CleanerFoundItem[]>([]);
-
-  // ── Pick directory ──────────────────────────────────────────────────────
+  const [error, setError] = useState("");
+  const [listOnly, setListOnly] = useState(false);
+  const scanId = useRef("");
+  const [scope, setScope] = useState(allFolders);
+  const [scoping, setScoping] = useState(false);
+  const [measuring, setMeasuring] = useState(false);
 
   const pickDirectory = async () => {
-    const result = await open({ directory: true, multiple: false });
-    if (typeof result === "string") setDirectory(result);
-  };
-
-  // ── Scan ────────────────────────────────────────────────────────────────
-
-  const startScan = useCallback(async () => {
-    if (!directory) return;
-    setPhase("scanning");
-    setItems([]);
-    itemsRef.current = [];
-
-    const sizeQueue: string[] = [];
-    let running = 0;
-
-    const processQueue = () => {
-      while (sizeQueue.length > 0 && running < SIZE_CONCURRENCY) {
-        const path = sizeQueue.shift()!;
-        running++;
-        invoke<string>("get_item_size", { path })
-          .then((size) => {
-            setItems((prev) => {
-              const next = prev.map((i) => i.path === path ? { ...i, size } : i);
-              itemsRef.current = next;
-              return next;
-            });
-          })
-          .finally(() => { running--; processQueue(); });
-      }
-    };
-
-    const unlistenFound = await listen<{ path: string; relative_path: string; item_type: string }>(
-      "cleaner:found",
-      (event) => {
-        const incoming: CleanerFoundItem = {
-          id: uid(),
-          path: event.payload.path,
-          relative_path: event.payload.relative_path,
-          item_type: event.payload.item_type as "dir" | "file",
-          size: null,
-          selected: true,
-        };
-        setItems((prev) => {
-          const next = [...prev, incoming];
-          itemsRef.current = next;
-          return next;
-        });
-        sizeQueue.push(event.payload.path);
-        processQueue();
-      }
-    );
-
-    const unlistenComplete = await listen<number>("cleaner:complete", () => {
-      setPhase("ready");
-      unlistenFound();
-      unlistenComplete();
-    });
-
+    if (!isTauri()) return setError("Open the Aryber desktop app to scan folders on your Mac.");
     try {
-      await invoke("scan_directory", { path: directory, patterns });
-    } catch {
-      unlistenFound();
-      unlistenComplete();
-      setPhase("idle");
+      setError("");
+      const result = await open({ directory: true, multiple: false });
+      if (typeof result === "string" && directory !== result) { setDirectory(result); setScope(allFolders); }
+    } catch (e) {
+      setError(String(e));
     }
-  }, [directory, patterns]);
-
-  // ── Selection ───────────────────────────────────────────────────────────
-
-  // Called by the virtual Table's rowSelection.onChange with the full new set
-  const handleSelectionChange = (selectedIds: string[]) => {
-    const idSet = new Set(selectedIds);
-    setItems((prev) => {
-      const next = prev.map((i) => ({ ...i, selected: idSet.has(i.id) }));
-      itemsRef.current = next;
-      return next;
-    });
   };
 
-  const selectAll = () =>
-    handleSelectionChange(itemsRef.current.map((i) => i.id));
+  const reset = () => {
+    if (scanId.current) void invoke("cancel_job", { id: scanId.current });
+    scanId.current = "";
+    setDeleteModal(false);
+    setMeasuring(false);
+    setError("");
+    setItems([]);
+    setPhase("idle");
+    setDeleteResults([]);
+    setListOnly(false);
+  };
 
-  const clearAll = () => handleSelectionChange([]);
+  const changePatterns = (next: string[]) => {
+    if (next.length === patterns.length && next.every((p, i) => p === patterns[i])) return;
+    reset();
+    setPatterns(next);
+  };
 
-  // ── Delete ──────────────────────────────────────────────────────────────
+  const startScan = async () => {
+    if (!directory || !patterns.length || (scope.only && !scope.includes.length)) return;
+    const showList = listOnly;
+    reset();
+    setListOnly(showList);
+    const id = jobId();
+    scanId.current = id;
+    setPhase("scanning");
+    const channel = new Channel<ScanEvent>();
+    let count = 0;
+    let queue: CleanerFoundItem[] = [];
+    const measured = new Map<number, number>();
+    let frame = 0;
+    const flush = () => {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      if (scanId.current !== id || (!queue.length && !measured.size)) return;
+      const additions = queue;
+      queue = [];
+      const updates = [...measured];
+      measured.clear();
+      setItems(prev => {
+        const next = prev.concat(additions);
+        for (const [index, size] of updates) next[index] = { ...next[index], size };
+        return next;
+      });
+    };
+    channel.onmessage = event => {
+      if (scanId.current !== id) return;
+      switch (event.kind) {
+        case "found":
+          count += event.items.length;
+          for (const item of event.items) queue.push({ ...item, selected: true });
+          break;
+        case "measured":
+          for (const [index, bytes] of event.sizes) measured.set(index, bytes ?? -1);
+          break;
+        case "walked":
+          setMeasuring(true);
+          if (event.skipped) setError(event.skipped + " unavailable entries skipped. Results may be incomplete.");
+          break;
+        case "done":
+          flush();
+          setPhase("ready");
+          record("cleaner", "Project scanned", (directory.split("/").pop() || "/") + " · " + count + " matches");
+          return;
+      }
+      frame ||= requestAnimationFrame(flush);
+    };
+    try {
+      await invoke("scan_directory", { id, root: directory, scope, patterns, channel });
+    } catch (e) {
+      if (scanId.current === id) { reset(); setError(String(e)); }
+    }
+  };
 
+  const selected = items.filter(i => i.selected);
+  const toggle = (item: CleanerFoundItem) =>
+    setItems(prev => prev.map(i => i.id === item.id ? { ...i, selected: !i.selected } : i));
+  const selectAll = (value: boolean) =>
+    setItems(prev => prev.map(i => ({ ...i, selected: value })));
   const handleDelete = async () => {
     setDeleteModal(false);
     setPhase("deleting");
-    const selected = itemsRef.current.filter((i) => i.selected).map((i) => i.path);
+    setError("");
     try {
-      const results = await invoke<DeleteResultItem[]>("delete_items", { paths: selected });
+      const results = await invoke<DeleteResultItem[]>("delete_items", { id: scanId.current, itemIds: selected.map(i => i.id) });
       setDeleteResults(results);
       setPhase("done");
-    } catch {
+      record("cleaner", "Project cleanup", `${results.filter(r => r.success).length} of ${results.length} items deleted`);
+    } catch (e) {
+      setError(String(e));
       setPhase("ready");
     }
   };
 
-  // ── Derived ─────────────────────────────────────────────────────────────
+  const overview = page === "overview";
+  if (!overview && page !== "cleaner") return null;
 
-  const selectedItems = items.filter((i) => i.selected);
-  const deletedCount = deleteResults.filter((r) => r.success).length;
-  const failedCount = deleteResults.filter((r) => !r.success).length;
-
-  const { totalBytes, selectedBytes, pendingCount } = useMemo(() => {
-    let total = 0;
-    let selected = 0;
-    let pending = 0;
-    for (const item of items) {
-      const bytes = parseSize(item.size);
-      if (bytes < 0) { pending++; continue; }
-      total += bytes;
-      if (item.selected) selected += bytes;
-    }
-    return { totalBytes: total, selectedBytes: selected, pendingCount: pending };
-  }, [items]);
-
-  const reset = () => {
-    setPhase("idle");
-    setItems([]);
-    setDeleteResults([]);
-  };
-
-  const showResults = items.length > 0 && phase !== "deleting" && phase !== "done";
-  const showToolbar = (phase === "ready" || phase === "scanning") && items.length > 0;
-
-  // ── Render ──────────────────────────────────────────────────────────────
+  const busy = phase === "scanning" || phase === "deleting";
+  const failed = deleteResults.filter(r => !r.success);
+  const total = (entries: CleanerFoundItem[]) =>
+    entries.reduce((sum, item) => sum + Math.max(0, item.size ?? 0), 0);
+  const totalBytes = total(items);
+  const selectedBytes = total(selected);
+  const pending = items.filter(i => i.size === null).length;
+  const unknown = items.filter(i => i.size === -1).length;
+  const results = phase === "ready" || phase === "scanning";
 
   return (
-    <div className="cleaner-page">
+    <>
+      {!overview && error && <Alert type="error" title={error} closable onClose={() => setError("")} />}
+      {!overview && phase === "idle" && (
+        <section className="panel scan-setup">
+          <h2>Project Cleaner</h2>
+          <button className="drop-target" onClick={pickDirectory}>
+            <span className="folder-art"><FolderSearch /></span>
+            <strong>{directory ? "Change folder" : "Choose a project folder"}</strong>
+            <small>{directory || "Scan for build outputs, caches and dependencies."}</small>
+          </button>
+          {directory && <Button onClick={() => setScoping(true)}>
+            Scan scope · {scope.only ? scope.includes.length + " selected" : "All folders"} · {scope.excludes.length} excluded
+          </Button>}
+          {directory
+            ? <Button type="primary" size="large" disabled={!patterns.length} icon={<ScanLine />} onClick={startScan}>Run scan</Button>
+            : <Button type="primary" size="large" icon={<FolderOpen />} onClick={pickDirectory}>Choose folder</Button>}
+          <small>{patterns.length ? "Review results before deleting anything." : "Enable at least one scan pattern."}</small>
+        </section>
+      )}
+      {(overview || phase === "idle") && (
+        <ScanCategories patterns={patterns} onChange={changePatterns} busy={busy}
+          onEdit={() => setEditing(true)} onOpen={overview ? () => navigate("cleaner") : undefined} />
+      )}
 
-      {/* ── Config (fixed height) ── */}
-      <div className="cleaner-config">
-        <div className="cleaner-config__dir">
-          <Text style={{ color: "#94a3b8", fontSize: 13, flexShrink: 0, marginRight: 10 }}>
-            Directory
-          </Text>
-          <div className="cleaner-config__dir-path" onClick={pickDirectory}>
-            <FolderOpenOutlined style={{ color: "#f59e0b", marginRight: 6 }} />
-            <Text style={{ color: directory ? "#e2e8f0" : "#4a5568", fontSize: 13 }}>
-              {directory || "Click to choose a directory to scan…"}
-            </Text>
+      {!overview && results && (
+        <div className={`scan-workspace ${listOnly ? "list-only" : ""}`}>
+          <div className="panel scan-stats">
+            <div className="section-head">
+              <h2><HardDrive />Total found</h2><strong>{formatBytes(totalBytes)}</strong>
+            </div>
+            <Progress status="normal" percent={totalBytes ? selectedBytes / totalBytes * 100 : 0} showInfo={false} size="small" />
           </div>
-          <Space style={{ marginLeft: 12 }}>
-            <Button
-              type="primary"
-              icon={<PlayCircleOutlined />}
-              disabled={!directory || phase === "scanning" || phase === "deleting"}
-              loading={phase === "scanning"}
-              onClick={startScan}
-            >
-              {phase === "scanning" ? "Scanning…" : "Scan"}
-            </Button>
-            {(phase === "ready" || phase === "done") && (
-              <Button icon={<ReloadOutlined />} onClick={reset}>Reset</Button>
-            )}
-          </Space>
-        </div>
-
-        <Divider style={{ borderColor: "#2e3347", margin: "10px 0" }} />
-
-        <div className="cleaner-config__patterns">
-          <Text style={{ color: "#94a3b8", fontSize: 11, display: "block", marginBottom: 6, textTransform: "uppercase", letterSpacing: "0.06em" }}>
-            Scan patterns
-          </Text>
-          <PatternEditor patterns={patterns} onChange={setPatterns} />
-        </div>
-      </div>
-
-      {/* ── Toolbar ── */}
-      {showToolbar && (
-        <div className="cleaner-toolbar">
-          <Space size="small" align="center">
-            <Badge count={items.length} color="#3b82f6" overflowCount={9999}>
-              <Text style={{ color: "#94a3b8", fontSize: 13, paddingRight: 8 }}>Found</Text>
-            </Badge>
-            <Divider type="vertical" style={{ borderColor: "#2e3347" }} />
-            <Text style={{ color: "#94a3b8", fontSize: 13 }}>{selectedItems.length} selected</Text>
-            <Button size="small" onClick={selectAll} disabled={phase === "scanning"}>Select all</Button>
-            <Button size="small" onClick={clearAll} disabled={phase === "scanning"}>Clear</Button>
-          </Space>
-          <Button
-            type="primary" danger
-            icon={<DeleteOutlined />}
-            disabled={selectedItems.length === 0 || phase === "scanning"}
-            onClick={() => setDeleteModal(true)}
-          >
-            Delete {selectedItems.length > 0 ? `${selectedItems.length} items` : ""}
-          </Button>
-        </div>
-      )}
-
-      {/* ── Storage summary ── */}
-      {showToolbar && (
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 0,
-            padding: "6px 16px",
-            background: "linear-gradient(90deg, #0f1623 0%, #131929 100%)",
-            borderBottom: "1px solid #1e2535",
-            flexShrink: 0,
-          }}
-        >
-          {/* Total */}
-          <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", minWidth: 140 }}>
-            <Text style={{ color: "#7c8ea8", fontSize: 10, textTransform: "uppercase", letterSpacing: "0.07em" }}>
-              Total found
-            </Text>
-            <Text
-              style={{
-                color: "#e2e8f0",
-                fontSize: 18,
-                fontFamily: "'SF Mono','Fira Code',monospace",
-                fontWeight: 600,
-                lineHeight: 1.2,
-              }}
-            >
-              {formatBytes(totalBytes)}
-            </Text>
+          <div className="scan-path">
+            <Button icon={<ArrowLeft />} title="Back to scan setup" aria-label="Back to scan setup" disabled={busy} onClick={reset} />
+            <Button icon={<RefreshCw />} title="Rescan" aria-label="Rescan" disabled={busy || !patterns.length} onClick={startScan} />
+            <span title={directory}>{directory}</span>
+            {busy && <Button onClick={reset}>Stop</Button>}
+            {!!items.length && <Button onClick={() => setListOnly(!listOnly)}>{listOnly ? "Size map" : "List view"}</Button>}
           </div>
-
-          {/* Arrow */}
-          <div style={{ flex: 1, display: "flex", alignItems: "center", padding: "0 12px" }}>
-            <div style={{ height: 1, flex: 1, background: "#1e2535" }} />
-            <Text style={{ color: "#475569", padding: "0 8px", fontSize: 13 }}>→</Text>
-            <div style={{ height: 1, flex: 1, background: "#1e2535" }} />
-          </div>
-
-          {/* Selected */}
-          <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", minWidth: 160 }}>
-            <Text style={{ color: "#7c8ea8", fontSize: 10, textTransform: "uppercase", letterSpacing: "0.07em" }}>
-              Selected to delete
-            </Text>
-            <Text
-              style={{
-                color: selectedBytes > 0 ? "#ef4444" : "#64748b",
-                fontSize: 18,
-                fontFamily: "'SF Mono','Fira Code',monospace",
-                fontWeight: 700,
-                lineHeight: 1.2,
-              }}
-            >
-              {formatBytes(selectedBytes)}
-            </Text>
-          </div>
-
-          {/* Pending note */}
-          {pendingCount > 0 && (
-            <Text
-              style={{
-                color: "#64748b",
-                fontSize: 11,
-                marginLeft: 16,
-                fontStyle: "italic",
-                whiteSpace: "nowrap",
-              }}
-            >
-              +{pendingCount} loading…
-            </Text>
-          )}
-        </div>
-      )}
-
-      {/* ── Scanning empty state ── */}
-      {phase === "scanning" && items.length === 0 && (
-        <div className="cleaner-scanning">
-          <Spin size="large" />
-          <Text style={{ color: "#64748b", marginTop: 12 }}>Scanning directory…</Text>
-        </div>
-      )}
-
-      {/* ── Virtual table (fills remaining height) ── */}
-      {showResults && (
-        <div className="cleaner-results">
-          <ScanResultsList
-            items={items}
-            onSelectionChange={handleSelectionChange}
-          />
-        </div>
-      )}
-
-      {/* ── Deleting ── */}
-      {phase === "deleting" && (
-        <div className="cleaner-scanning">
-          <Spin size="large" />
-          <Text style={{ color: "#64748b", marginTop: 12 }}>
-            Deleting {selectedItems.length} items…
-          </Text>
-        </div>
-      )}
-
-      {/* ── Done summary ── */}
-      {phase === "done" && (
-        <div className="cleaner-summary">
-          <Result
-            icon={failedCount === 0
-              ? <CheckCircleOutlined style={{ color: "#22c55e" }} />
-              : <WarningOutlined style={{ color: "#f59e0b" }} />}
-            title={failedCount === 0 ? "Cleanup complete" : "Cleanup finished with errors"}
-            subTitle={
-              <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                <Text style={{ color: "#22c55e" }}>✓ {deletedCount} item{deletedCount !== 1 ? "s" : ""} deleted</Text>
-                {failedCount > 0 && (
-                  <Text style={{ color: "#ef4444" }}>✗ {failedCount} failed</Text>
-                )}
-              </div>
-            }
-            extra={[
-              <Button key="rescan" type="primary" icon={<ReloadOutlined />} onClick={startScan}>
-                Rescan
-              </Button>,
-              <Button key="reset" onClick={reset}>Close</Button>,
-            ]}
-          />
-          {failedCount > 0 && (
-            <div className="cleaner-summary__errors">
-              {deleteResults.filter((r) => !r.success).map((r) => (
-                <Alert
-                  key={r.path}
-                  type="error"
-                  description={`${r.path.split("/").pop()}: ${r.note ?? "unknown error"}`}
-                  style={{ marginBottom: 8 }}
-                />
-              ))}
+          {items.length ? (
+            <>
+              <Suspense fallback={<Spin />}>
+                <ScanResultsList items={items} onToggle={toggle} />
+              </Suspense>
+              {!listOnly && (
+                <Suspense fallback={<Spin />}>
+                  <SizeMap items={items} onToggle={toggle} onList={() => setListOnly(true)} />
+                </Suspense>
+              )}
+              <footer className="selection-bar">
+                <Button onClick={() => selectAll(true)} disabled={busy}>Select all</Button>
+                <Button onClick={() => selectAll(false)} disabled={busy}>Clear</Button>
+                {busy && <><Spin size="small" />{measuring ? "Measuring…" : "Scanning…"}</>}
+                <small>{pending ? `${pending} sizes pending` : unknown ? `${unknown} unknown sizes` : ""}</small>
+                <span>{selected.length} selected</span>
+                <strong>{selected.length ? formatBytes(selectedBytes) : "0 B"}</strong>
+                <Button type="primary" icon={<Trash2 />} disabled={!selected.length || busy}
+                  onClick={() => setDeleteModal(true)}>Review & delete</Button>
+              </footer>
+            </>
+          ) : (
+            <div className="scan-state">
+              {busy ? <><Spin size="large" />Scanning folder…</> :
+                <Result status="success" title="No matching items" subTitle="Try another folder or change the scan patterns."
+                  extra={<Button onClick={reset}>Back to setup</Button>} />}
             </div>
           )}
         </div>
       )}
-
-      {/* ── Delete confirm modal ── */}
-      <Modal
-        open={deleteModal}
-        title={
-          <Space>
-            <DeleteOutlined style={{ color: "#ef4444" }} />
-            <span>Delete {selectedItems.length} item{selectedItems.length !== 1 ? "s" : ""}?</span>
-          </Space>
-        }
-        onCancel={() => setDeleteModal(false)}
-        footer={[
-          <Button key="cancel" onClick={() => setDeleteModal(false)}>Cancel</Button>,
-          <Button key="confirm" type="primary" danger icon={<DeleteOutlined />} onClick={handleDelete}>
-            Delete permanently
-          </Button>,
-        ]}
-      >
-        <Alert
-          type="warning"
-          showIcon
-          description={`${selectedItems.length} item${selectedItems.length !== 1 ? "s" : ""} will be permanently removed from disk. This cannot be undone.`}
-          style={{ marginBottom: 0 }}
-        />
+      {!overview && phase === "deleting" && <div className="scan-state"><Spin />Deleting {selected.length} items…</div>}
+      {!overview && phase === "done" && (
+        <section className="panel scan-summary">
+          <Result status={failed.length ? "warning" : "success"}
+            title={failed.length ? "Cleanup finished with errors" : "Cleanup complete"}
+            subTitle={`${deleteResults.length - failed.length} deleted · ${failed.length} failed`}
+            extra={<><Button type="primary" onClick={startScan} disabled={!patterns.length}>Rescan</Button><Button onClick={reset}>Close</Button></>} />
+          {failed.map(r => <Alert key={r.path} type="error" title={r.path} description={r.note} />)}
+        </section>
+      )}
+      {editing && <Suspense fallback={<Spin />}>
+        <PatternEditor patterns={patterns} onChange={changePatterns} onClose={() => setEditing(false)} />
+      </Suspense>}
+      {scoping && <ScanScope root={directory} value={scope} onChange={setScope} onClose={() => setScoping(false)} />}
+      <Modal open={deleteModal} title={`Permanently delete ${selected.length} ${selected.length === 1 ? "item" : "items"}?`}
+        onCancel={() => setDeleteModal(false)} onOk={handleDelete} okText="Delete permanently" okButtonProps={{ danger: true }}>
+        <Alert type="warning" showIcon title="This cannot be undone." description="Selected folders and everything inside them will be removed from disk." />
+        {deleteModal && <ul className="delete-list">{selected.map(i => <li key={i.id}>{i.path}</li>)}</ul>}
       </Modal>
-    </div>
+    </>
   );
 }

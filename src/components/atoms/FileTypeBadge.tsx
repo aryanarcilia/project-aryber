@@ -11,7 +11,7 @@ const CONFIG: Record<string, { color: string; icon: React.ReactNode }> = {
   Image: { color: "blue", icon: <FileImageOutlined /> },
   "Image (HEIC)": { color: "blue", icon: <FileImageOutlined /> },
   PDF: { color: "red", icon: <FilePdfOutlined /> },
-  Video: { color: "purple", icon: <VideoCameraOutlined /> },
+  Video: { color: "orange", icon: <VideoCameraOutlined /> },
   Office: { color: "green", icon: <FileTextOutlined /> },
 };
 

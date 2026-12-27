@@ -1,18 +1,20 @@
-import { useState, useCallback, useRef, useEffect } from "react";
+import { lazy, Suspense, useState, useCallback, useRef, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Alert, message, Empty } from "antd";
+import { Alert, message, Empty, Spin } from "antd";
 import { DropZone } from "../components/organisms/DropZone";
 import { FileList } from "../components/organisms/FileList";
-import { MetadataPanel } from "../components/organisms/MetadataPanel";
-import { ActionToolbar } from "../components/organisms/ActionToolbar";
 import { useAppConfig } from "../hooks/useAppConfig";
-import type { FileEntry, MetadataResult } from "../types";
+import type { FileEntry, MetadataResult, ToolProps } from "../types";
+
+const ActionToolbar = lazy(() => import("../components/organisms/ActionToolbar").then(m => ({ default: m.ActionToolbar })));
+
+const MetadataPanel = lazy(() => import("../components/organisms/MetadataPanel").then(m => ({ default: m.MetadataPanel })));
 
 function makeId() {
   return Math.random().toString(36).slice(2);
 }
 
-export function InspectorPage() {
+export function InspectorPage({ page, navigate, record }: ToolProps) {
   const config = useAppConfig();
   const { maxFilesPerBatch } = config.features;
 
@@ -22,12 +24,33 @@ export function InspectorPage() {
   const [globalError, setGlobalError] = useState<string | null>(null);
   const [messageApi, contextHolder] = message.useMessage();
 
-  const loadingIds = useRef(new Set<string>());
   // Mirror of files state always readable synchronously — lets loadPaths compute
   // deduplication/limits without needing to call setFiles with an updater function
   // (which React StrictMode runs twice, causing duplicate toasts).
   const filesRef = useRef<FileEntry[]>([]);
   useEffect(() => { filesRef.current = files; }, [files]);
+
+  const queue = useRef<FileEntry[]>([]);
+  const inFlight = useRef(0);
+  const requests = useRef(new Map<string, number>());
+
+  const drain = useCallback(function runNext() {
+    while (inFlight.current < 2 && queue.current.length) {
+      const entry = queue.current.shift()!;
+      const generation = requests.current.get(entry.id);
+      if (generation === undefined) continue;
+      inFlight.current++;
+      const finish = (patch: Partial<FileEntry>) => {
+        if (requests.current.get(entry.id) !== generation) return;
+        setFiles(cur => cur.map(f => f.id === entry.id ? { ...f, ...patch } : f));
+        record("inspector", patch.status === "ready" ? "Metadata inspected" : "Inspection failed", entry.name);
+      };
+      invoke<MetadataResult>("read_metadata", { path: entry.path })
+        .then(result => finish({ status: "ready", result }))
+        .catch(error => finish({ status: "error", error: String(error) }))
+        .finally(() => { inFlight.current--; runNext(); });
+    }
+  }, [record]);
 
   // ── Loading ────────────────────────────────────────────────────────────
 
@@ -39,9 +62,8 @@ export function InspectorPage() {
     // invokes twice in development, causing duplicate toasts).
     const prev = filesRef.current;
     const existingPaths = new Set(prev.map((f) => f.path));
-    const wasEmpty = prev.length === 0;
 
-    const deduped = paths.filter((p) => !existingPaths.has(p));
+    const deduped = [...new Set(paths)].filter((p) => !existingPaths.has(p));
     const skipped = paths.length - deduped.length;
     const available = maxFilesPerBatch - prev.length;
     const incoming = available > 0 ? deduped.slice(0, available) : [];
@@ -75,50 +97,33 @@ export function InspectorPage() {
     // ── Pure state update — no side effects ──
     filesRef.current = [...prev, ...newEntries];
     setFiles(filesRef.current);
+    setActiveId(cur => cur ?? newEntries[0].id);
+    navigate("inspector");
 
-    // ── Kick off async metadata reads ──
-    newEntries.forEach((entry) => {
-      loadingIds.current.add(entry.id);
-      invoke<MetadataResult>("read_metadata", { path: entry.path })
-        .then((result) => {
-          setFiles((cur) => {
-            const next = cur.map((f) => f.id === entry.id ? { ...f, status: "ready" as const, result } : f);
-            filesRef.current = next;
-            return next;
-          });
-          if (wasEmpty) setActiveId((cur) => cur ?? entry.id);
-        })
-        .catch((err) => {
-          setFiles((cur) => {
-            const next = cur.map((f) =>
-              f.id === entry.id ? { ...f, status: "error" as const, error: String(err) } : f
-            );
-            filesRef.current = next;
-            return next;
-          });
-          if (wasEmpty) setActiveId((cur) => cur ?? entry.id);
-        })
-        .finally(() => {
-          loadingIds.current.delete(entry.id);
-        });
-    });
-  }, [maxFilesPerBatch, messageApi]);
+    for (const entry of newEntries) requests.current.set(entry.id, 1);
+    queue.current.push(...newEntries);
+    drain();
+  }, [maxFilesPerBatch, messageApi, navigate, drain]);
 
   // ── Refetch ────────────────────────────────────────────────────────────
 
   const refetchActive = async () => {
     const active = files.find((f) => f.id === activeId);
-    if (!active) return;
+    if (!active || saving) return;
+    const generation = (requests.current.get(active.id) ?? 0) + 1;
+    requests.current.set(active.id, generation);
     setFiles((prev) =>
       prev.map((f) => f.id === active.id ? { ...f, status: "loading" } : f)
     );
     try {
       const result = await invoke<MetadataResult>("read_metadata", { path: active.path });
+      if (requests.current.get(active.id) !== generation) return;
       setFiles((prev) =>
         prev.map((f) => f.id === active.id ? { ...f, status: "ready", result, selected: new Set() } : f)
       );
       messageApi.success("Metadata refreshed.");
     } catch (e) {
+      if (requests.current.get(active.id) !== generation) return;
       setFiles((prev) =>
         prev.map((f) => f.id === active.id ? { ...f, status: "error", error: String(e) } : f)
       );
@@ -175,6 +180,7 @@ export function InspectorPage() {
   const handleDelete = async (overwrite: boolean) => {
     const active = files.find((f) => f.id === activeId);
     if (!active?.result || active.selected.size === 0) return;
+    requests.current.set(active.id, (requests.current.get(active.id) ?? 0) + 1);
     setSaving(true);
     try {
       const outPath = await invoke<string>("remove_metadata_fields", {
@@ -185,6 +191,7 @@ export function InspectorPage() {
         },
       });
       messageApi.success(`Saved: ${outPath.split("/").pop()}`);
+      record("inspector", "Metadata removed", outPath.split("/").pop() ?? outPath);
       // Reload the output file so the user can verify removal
       const result = await invoke<MetadataResult>("read_metadata", { path: outPath });
       updateEntry(active.id, (f) => ({
@@ -207,34 +214,45 @@ export function InspectorPage() {
   const removableCount = active?.result?.fields.filter((f) => f.removable).length ?? 0;
   const isLoading = files.some((f) => f.status === "loading");
 
+  const overview = page === "overview";
+  if (!overview && page !== "inspector") return null;
   return (
-    <div className="inspector-page">
+    <div className={overview ? "inspector-preview" : "inspector-page"}>
       {contextHolder}
 
       <DropZone
+        overview={overview}
+        onReview={() => navigate("inspector")}
         fileCount={files.length}
         loading={isLoading}
         maxFiles={maxFilesPerBatch}
         onFiles={loadPaths}
       />
 
-      {globalError && (
+      {!overview && globalError && (
         <Alert
           type="error"
-          message={globalError}
+          title={globalError}
           closable
           onClose={() => setGlobalError(null)}
         />
       )}
 
-      {files.length > 0 && (
+      {!overview && files.length > 0 && (
         <div className="inspector-split">
           <div className="inspector-split__sidebar">
             <FileList
               files={files}
               activeId={activeId}
-              onSelect={setActiveId}
+              onSelect={id => {
+                setActiveId(id);
+                const index = queue.current.findIndex(f => f.id === id);
+                if (index > 0) queue.current.unshift(...queue.current.splice(index, 1));
+              }}
               onRemove={(id) => {
+                requests.current.delete(id);
+                queue.current = queue.current.filter(f => f.id !== id);
+                filesRef.current = filesRef.current.filter(f => f.id !== id);
                 setFiles((prev) => prev.filter((f) => f.id !== id));
                 setActiveId((cur) => {
                   if (cur !== id) return cur;
@@ -247,16 +265,20 @@ export function InspectorPage() {
 
           <div className="inspector-split__main">
             {active?.status === "error" && (
-              <Alert type="error" message={active.error} style={{ marginBottom: 12 }} />
+              <Alert type="error" title={active.error} style={{ marginBottom: 12 }} />
             )}
 
             {active?.status === "ready" && active.result && (
-              <>
+              <Suspense fallback={<Spin />}>
                 <ActionToolbar
                   totalRemovable={removableCount}
+                  showExifWarning={active.result.fields.some(field =>
+                    field.category.startsWith("EXIF") && active.selected.has(field.key)
+                  )}
                   selectedCount={active.selected.size}
                   saving={saving}
                   fileType={active.result.file_type}
+                  filePath={active.path}
                   onSelectAll={() => selectAll(active.id)}
                   onClear={() => clearSelection(active.id)}
                   onRefetch={refetchActive}
@@ -269,7 +291,7 @@ export function InspectorPage() {
                   onToggle={(key) => toggleField(active.id, key)}
                   onToggleCategory={(cat) => toggleCategory(active.id, cat)}
                 />
-              </>
+              </Suspense>
             )}
 
             {active?.status === "loading" && (

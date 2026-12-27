@@ -86,10 +86,10 @@ The app is designed to support a server-side subscription check. Feature limits 
 
 ## Scope boundaries
 
-- Inspector reads and removes metadata only — never modifies image content, video frames, or document text
+- Inspector reads and removes metadata only —  video frames, or document text
 - Cleaner deletes whole files/directories — it does **not** modify file contents
-- No network access in current version — everything runs locally
+- No network access in current version — everything runs locally (Check SynthID only opens the user's browser; the app uploads nothing)
 - Inspector multi-file: up to 10 per batch on free tier
 - WebM/MKV: metadata is read but removal is not yet supported (requires full EBML rewrite)
-- HEIC: format is detected, but no metadata parser is wired up yet (empty field list; removal errors)
+- HEIC: EXIF, C2PA provenance and XMP are read; removal is not supported yet
 - Platform: macOS is the target (Cleaner sizes use `du`); builds for Intel, Apple Silicon and universal

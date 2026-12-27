@@ -1,106 +1,89 @@
-import { useEffect, useRef } from "react";
-import { Typography, Spin } from "antd";
-import { InboxOutlined } from "@ant-design/icons";
+import { useEffect, useRef, useState } from "react";
+import { Alert, Button, Modal } from "antd";
+import { ChevronRight, FolderOpen, Plus, FileSearch, ScanLine } from "lucide-react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-
-const { Text } = Typography;
+import { isTauri } from "@tauri-apps/api/core";
 
 interface Props {
   fileCount: number;
   loading: boolean;
   maxFiles: number;
+  overview: boolean;
   onFiles: (paths: string[]) => void;
+  onReview: () => void;
 }
 
-export function DropZone({ fileCount, loading, maxFiles, onFiles }: Props) {
-  const zoneRef = useRef<HTMLDivElement>(null);
-
-  // Keep a stable ref to the latest onFiles so the listener never needs
-  // to be re-registered when the parent re-renders with a new callback.
+export function DropZone({ fileCount, loading, maxFiles, overview, onFiles, onReview }: Props) {
+  const [dragging, setDragging] = useState(false);
+  const [formats, setFormats] = useState(false);
+  const [error, setError] = useState("");
   const onFilesRef = useRef(onFiles);
   useEffect(() => { onFilesRef.current = onFiles; }, [onFiles]);
 
-  // Register the Tauri drag-drop listener exactly once (empty deps).
-  // Re-registering on every render was the cause of duplicate file entries:
-  // the old listener wasn't always cleaned up before the new one fired.
   useEffect(() => {
-    let unlisten: (() => void) | undefined;
-    // StrictMode double-mounts: cleanup may run before the Promise resolves,
-    // leaving unlisten undefined and the listener permanently registered.
-    // The cancelled flag lets us call fn() immediately on resolution instead.
+    if (!isTauri()) return;
     let cancelled = false;
-
-    getCurrentWebview()
-      .onDragDropEvent((event) => {
-        const type = event.payload.type;
-        if (type === "enter" || type === "over") {
-          zoneRef.current?.classList.add("drop-zone--dragging");
-        } else if (type === "leave") {
-          zoneRef.current?.classList.remove("drop-zone--dragging");
-        } else if (type === "drop") {
-          zoneRef.current?.classList.remove("drop-zone--dragging");
-          const paths: string[] = (event.payload as { paths: string[] }).paths ?? [];
-          if (paths.length > 0) onFilesRef.current(paths);
-        }
-      })
-      .then((fn) => {
-        if (cancelled) {
-          fn(); // cleanup already ran — unlisten immediately
-        } else {
-          unlisten = fn;
-        }
-      });
-
+    const listener = getCurrentWebview().onDragDropEvent(({ payload }) => {
+      if (cancelled) return;
+      setDragging(payload.type === "enter" || payload.type === "over");
+      if (payload.type === "drop" && payload.paths.length) onFilesRef.current(payload.paths);
+    }).catch(e => setError(String(e)));
     return () => {
       cancelled = true;
-      unlisten?.();
+      void listener.then(stop => stop?.());
     };
   }, []);
 
-  const handleClick = async () => {
+  const browse = async () => {
     if (loading) return;
-    const result = await open({ multiple: true });
-    if (!result) return;
-    const paths = Array.isArray(result) ? result : [result];
-    if (paths.length > 0) onFilesRef.current(paths);
+    if (!isTauri()) return setError("Open the Aryber desktop app to inspect files on your Mac.");
+    try {
+      setError("");
+      const result = await open({ multiple: true });
+      if (result) onFilesRef.current(Array.isArray(result) ? result : [result]);
+    } catch (e) {
+      setError(String(e));
+    }
   };
 
-  const hasFiles = fileCount > 0;
-
+  const compact = !overview && fileCount > 0;
   return (
-    <div
-      ref={zoneRef}
-      className={`drop-zone ${hasFiles ? "drop-zone--compact" : ""}`}
-      onClick={handleClick}
-    >
-      {loading ? (
-        <div className="drop-zone__loading">
-          <Spin size="default" />
-          <Text style={{ color: "#64748b", marginLeft: 10 }}>Reading metadata…</Text>
-        </div>
-      ) : hasFiles ? (
-        <div className="drop-zone__loaded">
-          <Text style={{ color: "#94a3b8", fontSize: 13 }}>
-            <strong style={{ color: "#e2e8f0" }}>{fileCount}</strong>{" "}
-            file{fileCount !== 1 ? "s" : ""} loaded
-          </Text>
-          <Text style={{ color: "#4a5568", fontSize: 12, marginLeft: "auto" }}>
-            Drop or click to add more (limit: {maxFiles})
-          </Text>
-        </div>
+    <section className={`panel drop-zone ${dragging ? "dragging" : ""} ${compact ? "compact" : ""}`}>
+      <div className="section-head">
+        <h2>Metadata Inspector</h2>
+        {!compact && <span className="chip">{fileCount} / {maxFiles} files</span>}
+      </div>
+      {compact ? (
+        <>
+          <span>{fileCount} / {maxFiles} files</span>
+          <Button icon={<Plus />} loading={loading} onClick={browse} disabled={fileCount >= maxFiles}>Add files</Button>
+        </>
       ) : (
-        <div className="drop-zone__empty">
-          <InboxOutlined style={{ fontSize: 44, color: "#3b82f6" }} />
-          <Text style={{ color: "#94a3b8", fontSize: 15, marginTop: 10 }}>
-            Drop files here or{" "}
-            <Text style={{ color: "#3b82f6" }}>click to browse</Text>
-          </Text>
-          <Text style={{ color: "#4a5568", fontSize: 12, marginTop: 4 }}>
-            Up to {maxFiles} files · Images · PDF · Video · Office docs
-          </Text>
-        </div>
+        <>
+          <button className="drop-target" onClick={browse} disabled={loading || fileCount >= maxFiles}>
+            <span className="folder-art"><ScanLine /></span>
+            <strong>{dragging ? "Release to inspect" : fileCount ? `${fileCount} files in this batch` : "Drop files here"}</strong>
+            <small>Images, videos, PDFs and Office documents</small>
+          </button>
+          <Button type="primary" size="large" block loading={loading} onClick={fileCount ? onReview : browse}
+            icon={fileCount ? <FileSearch /> : <FolderOpen />}>
+            {fileCount ? "Review files" : "Browse files"}
+          </Button>
+          <div className="zone-footer">
+            <span>Up to {maxFiles} files</span>
+            <button className="link" onClick={() => setFormats(true)}>Supported formats <ChevronRight /></button>
+          </div>
+        </>
       )}
-    </div>
+      {error && <Alert type="info" title={error} closable onClose={() => setError("")} />}
+      <Modal title="Supported formats" open={formats} onCancel={() => setFormats(false)} footer={null}>
+        <div className="help">
+          <h3>Images</h3><p>JPEG, PNG, WebP, HEIC and HEIF</p>
+          <h3>Video</h3><p>MP4, MOV, M4V, WebM and MKV. WebM and MKV are read-only.</p>
+          <h3>Documents</h3><p>PDF, DOCX, XLSX, PPTX, DOCM, XLSM and PPTM</p>
+        </div>
+      </Modal>
+    </section>
   );
 }

@@ -73,9 +73,9 @@ For public distribution, set `APPLE_SIGNING_IDENTITY` (a Developer ID certificat
 | Layer | Technology |
 |---|---|
 | Desktop shell | Tauri 2.12 (Rust) — plugins: dialog, fs, opener |
-| UI | React 19 + TypeScript 5.8 + Ant Design 6 (dark theme) |
+| UI | React 19 + TypeScript 5.8 + Ant Design 6 (system, light and dark appearance) |
 | Build tool | Vite 7 |
-| Metadata parsing | `kamadak-exif`, `img-parts`, `lopdf`, `mp4`, `matroska`, `zip` |
+| Metadata parsing | `kamadak-exif`, `img-parts`, `c2pa` (offline), `lopdf`, `mp4`, `matroska`, `zip` |
 | CLI tool | Bash 3.2+ (macOS default) |
 
 ## Docs

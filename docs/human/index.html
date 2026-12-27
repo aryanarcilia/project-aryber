@@ -3,6 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/png" sizes="16x16" href="../../public/aryber-icon-16.png" />
+  <link rel="icon" type="image/png" sizes="64x64" href="../../public/aryber-icon.png" />
   <title>Aryber — Documentation</title>
   <style>
     :root {
@@ -16,7 +18,7 @@
     .layout{display:flex;min-height:100vh}
     .sidebar{width:240px;flex-shrink:0;background:var(--bg2);border-right:1px solid var(--border);padding:24px 0;position:sticky;top:0;height:100vh;overflow-y:auto}
     .sidebar__brand{padding:0 20px 20px;border-bottom:1px solid var(--border);margin-bottom:8px}
-    .sidebar__logo{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:8px;background:linear-gradient(135deg,#3b82f6,#8b5cf6);color:#fff;font-weight:800;font-size:16px;margin-bottom:6px}
+    .sidebar__logo{display:block;width:32px;height:32px;margin-bottom:6px}
     .sidebar__name{font-weight:700;font-size:16px;color:var(--text)}
     .sidebar__sub{font-size:11px;color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
     .sidebar__section{padding:12px 20px 4px;font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
@@ -88,7 +90,7 @@
 
   <nav class="sidebar">
     <div class="sidebar__brand">
-      <div class="sidebar__logo">A</div>
+      <img class="sidebar__logo" src="../../public/aryber-logo.png" alt="" />
       <div class="sidebar__name">Aryber</div>
       <div class="sidebar__sub">File Tools</div>
     </div>

@@ -45,3 +45,13 @@ export const DEFAULT_CONFIG: AppConfig = {
   tier: "free",
   features: TIER_FEATURES["free"],
 };
+
+// ─── External links ───────────────────────────────────────────────────────
+/**
+ * Where "Check SynthID" sends the user. The app never uploads anything itself:
+ * it opens this page in the default browser and reveals the file in Finder so
+ * the user can upload it manually. Google's public detector portal domain was
+ * not confirmed from a primary source, so this points at the official SynthID
+ * page, which links to the current ways to check (portal, Gemini app).
+ */
+export const SYNTHID_CHECK_URL = "https://deepmind.google/synthid";

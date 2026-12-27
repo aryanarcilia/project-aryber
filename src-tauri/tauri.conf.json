@@ -16,6 +16,7 @@
         "width": 1280,
         "height": 800,
         "maximized": true,
+        "visible": false,
         "resizable": true,
         "minWidth": 900,
         "minHeight": 600
@@ -28,6 +29,7 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "resources": { "native/SMCKit/LICENSE": "licenses/SMCKit.txt" },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
