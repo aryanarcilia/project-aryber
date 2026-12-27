@@ -1,3 +1,7 @@
+pub mod capcut;
+pub mod mac;
+mod usage;
+use mac::MacPlan;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashSet,
@@ -19,6 +23,9 @@ pub struct FoundItem {
     relative_path: String,
     item_type: &'static str,
     size: Option<u64>,
+    category: &'static str,
+    suggested: bool,
+    modified: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -46,6 +53,9 @@ pub fn default_patterns() -> Vec<String> {
         ".parcel-cache".into(),
         "vendor".into(),
         "Pods".into(),
+        "*.xcarchive".into(),
+        "target".into(),
+        ".build".into(),
         ".idea".into(),
         ".flutter-plugins".into(),
         ".flutter-plugins-dependencies".into(),
@@ -164,7 +174,7 @@ pub struct Cleaner {
 struct Job {
     id: String,
     cancel: Arc<AtomicBool>,
-    completed: Option<Snapshot>,
+    completed: Option<Arc<Snapshot>>,
 }
 
 fn start(slot: &Mutex<Option<Job>>, id: String) -> Arc<AtomicBool> {
@@ -283,7 +293,7 @@ pub async fn browse_folders(
     .map_err(|e| e.to_string())?
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 struct Identity(u64, u64);
 
 fn identity(meta: &fs::Metadata) -> Identity {
@@ -295,6 +305,8 @@ struct Candidate {
     key: Identity,
     dir: bool,
     changed: (i64, i64),
+    measurement: Option<Measurement>,
+    category: &'static str,
 }
 
 struct Snapshot {
@@ -307,79 +319,188 @@ struct Snapshot {
 #[derive(Serialize, Clone)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Progress {
-    Found { items: Vec<FoundItem> },
-    Measured { sizes: Vec<(usize, Option<u64>)> },
-    Walked { skipped: usize },
+    Found {
+        items: Vec<FoundItem>,
+    },
+    Measured {
+        sizes: Vec<(usize, Option<u64>, bool)>,
+    },
+    Scanning {
+        visited: usize,
+        skipped: usize,
+    },
+    Walked {
+        skipped: usize,
+    },
     Done,
 }
 
-fn disk_usage(path: &Path, stop: &AtomicBool) -> io::Result<u64> {
+#[derive(Debug, PartialEq)]
+struct Measurement {
+    bytes: u64,
+    newest: i64,
+    contains_project: bool,
+    entries: u64,
+    changed: (i64, i64),
+}
+
+fn stale(modified: i64) -> bool {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
+    modified > 0 && modified < now.as_secs() as i64 - 30 * 86400
+}
+
+fn disk_usage(path: &Path, stop: &AtomicBool) -> io::Result<Measurement> {
     let mut seen = HashSet::new();
     let mut stack = vec![path.to_owned()];
-    let mut bytes = 0;
+    let device = path.symlink_metadata()?.dev();
+    let mut usage = Measurement {
+        bytes: 0,
+        newest: 0,
+        contains_project: false,
+        entries: 0,
+        changed: (0, 0),
+    };
+    let mut count = |m: &fs::Metadata| -> io::Result<()> {
+        if m.dev() != device {
+            return Err(io::Error::other("Nested volume"));
+        }
+        usage.bytes += m.blocks() * 512;
+        usage.entries += 1;
+        usage.newest = usage.newest.max(m.mtime());
+        usage.changed = usage.changed.max((m.ctime(), m.ctime_nsec()));
+        Ok(())
+    };
     while let Some(dir) = stack.pop() {
+        if stop.load(Ordering::Relaxed) {
+            return Err(io::ErrorKind::Interrupted.into());
+        }
         let m = dir.symlink_metadata()?;
         if !m.is_dir() {
             return Err(io::Error::other("Directory changed"));
         }
-        bytes += m.blocks() * 512;
+        count(&m)?;
         for entry in fs::read_dir(dir)? {
             if stop.load(Ordering::Relaxed) {
                 return Err(io::ErrorKind::Interrupted.into());
             }
             let entry = entry?;
             let m = entry.metadata()?;
+            if m.is_dir() && capcut::backup_folder(&entry.path()) {
+                return Err(io::Error::other("Contains a protected CapCut backup"));
+            }
+            if m.is_dir()
+                && entry.file_name().to_str().is_some_and(|name| {
+                    name == ".git" || name.ends_with(".xcarchive") || name.ends_with(".app")
+                })
+            {
+                usage.contains_project = true;
+            }
             if m.is_dir() {
+                if m.dev() != device {
+                    return Err(io::Error::other("Nested volume"));
+                }
                 stack.push(entry.path());
             } else if m.nlink() == 1 || seen.insert((m.dev(), m.ino())) {
-                bytes += m.blocks() * 512;
+                count(&m)?;
             }
         }
     }
-    Ok(bytes)
+    Ok(usage)
+}
+
+struct Options {
+    mac: Option<MacPlan>,
+    large_bytes: Option<u64>,
+    patterns: Vec<String>,
+}
+
+impl Options {
+    fn folder(patterns: Vec<String>, large_bytes: Option<u64>) -> Result<Self, String> {
+        if (patterns.is_empty() && large_bytes.is_none())
+            || patterns
+                .iter()
+                .any(|p| p.trim().is_empty() || p == "*" || p.contains('/'))
+        {
+            return Err("Choose valid patterns".into());
+        }
+        Ok(Self {
+            mac: None,
+            large_bytes,
+            patterns,
+        })
+    }
 }
 
 fn walk(
     root: PathBuf,
     scope: Scope,
-    patterns: Vec<String>,
+    options: Options,
     stop: &AtomicBool,
     mut send: impl FnMut(Progress) -> Result<(), String>,
 ) -> Result<Snapshot, String> {
-    if patterns.is_empty()
-        || patterns
-            .iter()
-            .any(|p| p.trim().is_empty() || p == "*" || p.contains('/'))
-    {
-        return Err("Choose valid patterns".into());
-    }
     let root = root_dir(&root)?;
-    let mut dirs = scope.starts(&root)?;
+    let dirs = match &options.mac {
+        Some(plan) => plan.starts.clone(),
+        None => scope.starts(&root)?,
+    };
+    // Do not implicitly cross mount points (including nested network shares).
+    let mut dirs: Vec<_> = dirs.into_iter().map(|path| (path, None)).collect();
     let mut scan = Snapshot {
         key: identity(&fs::metadata(&root).map_err(|e| e.to_string())?),
         root,
         scope,
         entries: vec![],
     };
+    let protected = options
+        .mac
+        .as_ref()
+        .map(|plan| plan.home.join("Movies/CapCut/User Data"))
+        .or_else(|| capcut::library().ok());
+    if scan.root.ancestors().any(capcut::backup_folder)
+        || protected
+            .as_ref()
+            .is_some_and(|base| scan.root.starts_with(base))
+    {
+        return Err("Use CapCut on Overview to review projects. Backups are protected.".into());
+    }
+    let mut visited = 0;
+    let mut heartbeat = Instant::now();
     let mut skipped = 0;
     let mut items = vec![];
     let mut last = Instant::now();
-    while let Some(dir) = dirs.pop() {
+    while let Some((dir, parent_device)) = dirs.pop() {
         if stop.load(Ordering::Relaxed) {
             return Err("Cancelled".into());
         }
         let full = scan.root.join(&dir);
-        if full.is_symlink() {
+        if protected.as_ref().is_some_and(|p| full.starts_with(p))
+            || dir.ancestors().any(capcut::backup_folder)
+        {
             skipped += 1;
             continue;
         }
-        let Ok(entries) = fs::read_dir(full) else {
+        let Ok(metadata) = full.symlink_metadata() else {
+            skipped += 1;
+            continue;
+        };
+        if !metadata.is_dir() || parent_device.is_some_and(|dev| dev != metadata.dev()) {
+            skipped += 1;
+            continue;
+        }
+        let Ok(entries) = fs::read_dir(&full) else {
             skipped += 1;
             continue;
         };
         for entry in entries {
             if stop.load(Ordering::Relaxed) {
                 return Err("Cancelled".into());
+            }
+            visited += 1;
+            if visited % 256 == 0 && heartbeat.elapsed() >= Duration::from_millis(350) {
+                send(Progress::Scanning { visited, skipped })?;
+                heartbeat = Instant::now();
             }
             if !items.is_empty()
                 && (items.len() >= 100 || last.elapsed() >= Duration::from_millis(50))
@@ -408,30 +529,73 @@ fn walk(
             if !kind.is_file() && !kind.is_dir() {
                 continue;
             }
-            if patterns.iter().any(|p| matches_pattern(&name, p)) && scan.scope.can_delete(&rel) {
-                let Ok(m) = e.metadata() else {
-                    skipped += 1;
-                    continue;
-                };
-                if m.file_type() != kind {
-                    skipped += 1;
-                    continue;
+            if options
+                .mac
+                .as_ref()
+                .is_some_and(|plan| plan.skip(&full, &name))
+            {
+                continue;
+            }
+            let matched = options.patterns.iter().any(|p| matches_pattern(&name, p));
+            if options.mac.is_none() && !matched && (kind.is_dir() || options.large_bytes.is_none())
+            {
+                if kind.is_dir() && !prune(&rel) {
+                    dirs.push((rel, Some(metadata.dev())));
                 }
+                continue;
+            }
+            let Ok(m) = e.metadata() else {
+                skipped += 1;
+                continue;
+            };
+            if m.file_type() != kind || m.dev() != metadata.dev() {
+                skipped += 1;
+                continue;
+            }
+            let bytes = m.blocks() * 512;
+            let large = kind.is_file() && options.large_bytes.is_some_and(|min| bytes >= min);
+            let category = match &options.mac {
+                Some(plan) => plan.classify(&full, &name, kind.is_dir(), large),
+                None if name.ends_with(".xcarchive") && matched => Some(mac::ARCHIVES),
+                None if matched => Some("Project patterns"),
+                None if large => Some("Large files"),
+                None => None,
+            };
+            // CapCut requires dependency checks, even for large videos and temporary files.
+            if kind.is_dir()
+                && (protected.as_ref() == Some(&e.path()) || capcut::backup_folder(&e.path()))
+            {
+                continue;
+            }
+            if let Some(category) = category.filter(|_| {
+                scan.scope.can_delete(&rel)
+                    && !protected.as_ref().is_some_and(|p| p.starts_with(e.path()))
+            }) {
+                let path = e.path().display().to_string();
                 items.push(FoundItem {
                     id: scan.entries.len(),
-                    path: e.path().display().to_string(),
-                    relative_path: rel.display().to_string(),
+                    relative_path: if options.mac.is_some() {
+                        path.clone()
+                    } else {
+                        rel.display().to_string()
+                    },
+                    path,
+                    category,
+                    suggested: category == mac::LOGS && !large && stale(m.mtime()),
+                    modified: m.mtime(),
                     item_type: if kind.is_dir() { "dir" } else { "file" },
-                    size: kind.is_file().then_some(m.blocks() * 512),
+                    size: kind.is_file().then_some(bytes),
                 });
                 scan.entries.push(Candidate {
                     path: rel,
                     key: identity(&m),
                     dir: kind.is_dir(),
                     changed: (m.ctime(), m.ctime_nsec()),
+                    measurement: None,
+                    category,
                 });
             } else if kind.is_dir() && !prune(&rel) {
-                dirs.push(rel);
+                dirs.push((rel, Some(metadata.dev())));
             }
         }
     }
@@ -440,11 +604,17 @@ fn walk(
     }
     send(Progress::Walked { skipped })?;
     let mut sizes = vec![];
-    for (id, item) in scan.entries.iter().enumerate().filter(|(_, e)| e.dir) {
+    for (id, item) in scan.entries.iter_mut().enumerate().filter(|(_, e)| e.dir) {
         if stop.load(Ordering::Relaxed) {
             return Err("Cancelled".into());
         }
-        sizes.push((id, disk_usage(&scan.root.join(&item.path), stop).ok()));
+        item.measurement = disk_usage(&scan.root.join(&item.path), stop).ok();
+        let suggested = item.category == mac::TOOL_CACHE
+            && item
+                .measurement
+                .as_ref()
+                .is_some_and(|m| !m.contains_project && stale(m.newest));
+        sizes.push((id, item.measurement.as_ref().map(|m| m.bytes), suggested));
         if sizes.len() >= 64 || last.elapsed() >= Duration::from_millis(80) {
             send(Progress::Measured {
                 sizes: std::mem::take(&mut sizes),
@@ -458,19 +628,54 @@ fn walk(
     Ok(scan)
 }
 
+#[derive(Deserialize)]
+#[serde(tag = "mode", rename_all = "camelCase")]
+pub enum ScanRequest {
+    Mac {
+        volumes: bool,
+        threshold: u64,
+    },
+    Folder {
+        root: PathBuf,
+        scope: Scope,
+        patterns: Vec<String>,
+        threshold: Option<u64>,
+    },
+}
+
 #[tauri::command]
 pub async fn scan_directory(
     state: State<'_, Cleaner>,
     id: String,
-    root: PathBuf,
-    scope: Scope,
-    patterns: Vec<String>,
+    request: ScanRequest,
     channel: Channel<Progress>,
 ) -> Result<(), String> {
     let stop = start(&state.scan, id.clone());
     let stream = channel.clone();
     let scan = tauri::async_runtime::spawn_blocking(move || {
-        walk(root, scope, patterns, &stop, |p| {
+        let bytes = |mb: u64| mb.clamp(1, 1024 * 1024) * 1024 * 1024;
+        let (root, scope, options) = match request {
+            ScanRequest::Mac { volumes, threshold } => (
+                PathBuf::from("/"),
+                Scope::default(),
+                Options {
+                    mac: Some(MacPlan::new(volumes)?),
+                    patterns: vec![],
+                    large_bytes: Some(bytes(threshold)),
+                },
+            ),
+            ScanRequest::Folder {
+                root,
+                scope,
+                patterns,
+                threshold,
+            } => (
+                root,
+                scope,
+                Options::folder(patterns, threshold.map(bytes))?,
+            ),
+        };
+        walk(root, scope, options, &stop, |p| {
             stream.send(p).map_err(|e| e.to_string())
         })
     })
@@ -478,14 +683,14 @@ pub async fn scan_directory(
     .map_err(|e| e.to_string())??;
     let mut current = state.scan.lock().unwrap();
     if let Some(job) = current.as_mut().filter(|j| j.id == id) {
-        job.completed = Some(scan);
+        job.completed = Some(Arc::new(scan));
         channel.send(Progress::Done).map_err(|e| e.to_string())?;
     }
     Ok(())
 }
 
-// Anchor deletion at open directory descriptors. Never resolve a replacement symlink.
-use rustix::fs::{openat, statat, unlinkat, AtFlags, Dir, FileType, Mode, OFlags};
+// Verify every parent with NOFOLLOW before handing the original path to macOS Trash.
+use rustix::fs::{openat, Mode, OFlags};
 use std::os::fd::OwnedFd;
 
 fn open_dir(parent: &OwnedFd, name: &std::ffi::OsStr) -> io::Result<OwnedFd> {
@@ -497,63 +702,13 @@ fn open_dir(parent: &OwnedFd, name: &std::ffi::OsStr) -> io::Result<OwnedFd> {
     )?)
 }
 
-fn remove_tree(
-    parent: &OwnedFd,
-    name: &std::ffi::OsStr,
-    expected: Identity,
-    dir: bool,
-) -> io::Result<()> {
-    use std::os::unix::ffi::OsStrExt;
-    let verify = || -> io::Result<()> {
-        let stat = statat(parent, name, AtFlags::SYMLINK_NOFOLLOW)?;
-        if Identity(stat.st_dev as u64, stat.st_ino as u64) != expected
-            || (FileType::from_raw_mode(stat.st_mode) == FileType::Directory) != dir
-        {
-            return Err(io::Error::other("Item changed. Scan again."));
-        }
-        Ok(())
-    };
-    verify()?;
-    if dir {
-        let fd = open_dir(parent, name)?;
-        let current = rustix::fs::fstat(&fd)?;
-        if Identity(current.st_dev as u64, current.st_ino as u64) != expected {
-            return Err(io::Error::other("Folder changed"));
-        }
-        for entry in Dir::read_from(&fd)? {
-            let entry = entry?;
-            let child = entry.file_name().to_bytes();
-            if child == b"." || child == b".." {
-                continue;
-            }
-            let child = std::ffi::OsStr::from_bytes(child);
-            let stat = statat(&fd, child, AtFlags::SYMLINK_NOFOLLOW)?;
-            let key = Identity(stat.st_dev as u64, stat.st_ino as u64);
-            if key.0 != expected.0 {
-                return Err(io::Error::other("Cannot remove another volume"));
-            }
-            remove_tree(
-                &fd,
-                child,
-                key,
-                FileType::from_raw_mode(stat.st_mode) == FileType::Directory,
-            )?;
-        }
-        verify()?;
-    }
-    Ok(unlinkat(
-        parent,
-        name,
-        if dir {
-            AtFlags::REMOVEDIR
-        } else {
-            AtFlags::empty()
-        },
-    )?)
-}
-
 impl Snapshot {
-    fn delete(&self, item: &Candidate) -> io::Result<()> {
+    fn trash(
+        &self,
+        item: &Candidate,
+        before_move: impl FnOnce() -> io::Result<()>,
+        move_item: impl FnOnce(&Path) -> io::Result<()>,
+    ) -> io::Result<()> {
         let changed = || io::Error::other("Folder or file changed. Scan again.");
         if !self.scope.can_delete(&item.path) {
             return Err(changed());
@@ -566,22 +721,95 @@ impl Snapshot {
         for part in item.path.parent().ok_or_else(changed)?.iter() {
             fd = open_dir(&fd, part)?;
         }
-        let m = self.root.join(&item.path).symlink_metadata()?;
-        if identity(&m) != item.key || m.is_symlink() || item.changed != (m.ctime(), m.ctime_nsec())
-        {
-            return Err(changed());
+        let path = self.root.join(&item.path);
+        let verify = || -> io::Result<()> {
+            let m = path.symlink_metadata()?;
+            if identity(&m) != item.key
+                || m.is_symlink()
+                || m.is_dir() != item.dir
+                || item.changed != (m.ctime(), m.ctime_nsec())
+                || path.canonicalize()? != path
+            {
+                return Err(changed());
+            }
+            Ok(())
+        };
+        verify()?;
+        if item.dir {
+            let original = item.measurement.as_ref().ok_or_else(changed)?;
+            if &disk_usage(&path, &AtomicBool::new(false))? != original {
+                return Err(changed());
+            }
         }
-        remove_tree(
-            &fd,
-            item.path.file_name().ok_or_else(changed)?,
-            item.key,
-            item.dir,
-        )
+        before_move()?;
+        verify()?;
+        move_item(&path)
+    }
+
+    fn move_selection(
+        &self,
+        ids: Vec<usize>,
+        move_item: impl Fn(&Path) -> io::Result<()>,
+    ) -> Vec<DeleteResultItem> {
+        // Check again after review. Refresh during long cleanups without launching
+        // a separate process for every single item.
+        let mut usage = usage::check(self, &AtomicBool::new(false));
+        let mut checked = Instant::now();
+        ids.into_iter()
+            .map(|index| {
+                let item = &self.entries[index];
+                let reason = |usage: &Result<usage::Usage, String>| match usage {
+                    Ok(map) => map.get(&index).map(|owners| usage::reason(owners)),
+                    Err(error) => Some(error.clone()),
+                };
+                let result = if let Some(note) = reason(&usage) {
+                    Err(io::Error::other(note))
+                } else {
+                    self.trash(
+                        item,
+                        || {
+                            if checked.elapsed() >= Duration::from_secs(4) {
+                                usage = usage::check(self, &AtomicBool::new(false));
+                                checked = Instant::now();
+                                if let Some(note) = reason(&usage) {
+                                    return Err(io::Error::other(note));
+                                }
+                            }
+                            Ok(())
+                        },
+                        &move_item,
+                    )
+                };
+                DeleteResultItem {
+                    path: self.root.join(&item.path).display().to_string(),
+                    success: result.is_ok(),
+                    note: result.err().map(|e| e.to_string()),
+                }
+            })
+            .collect()
     }
 }
 
 #[tauri::command]
-pub async fn delete_items(
+pub async fn check_usage(state: State<'_, Cleaner>, id: String) -> Result<usage::Usage, String> {
+    let (scan, cancel) = {
+        let current = state.scan.lock().unwrap();
+        let job = current
+            .as_ref()
+            .filter(|job| job.id == id)
+            .ok_or("Scan expired. Scan again.")?;
+        (
+            job.completed.clone().ok_or("Scan is unavailable.")?,
+            job.cancel.clone(),
+        )
+    };
+    tauri::async_runtime::spawn_blocking(move || usage::check(&scan, &cancel))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn trash_items(
     state: State<'_, Cleaner>,
     id: String,
     item_ids: Vec<usize>,
@@ -597,22 +825,9 @@ pub async fn delete_items(
     if item_ids.iter().any(|i| *i >= scan.entries.len()) {
         return Err("Invalid selection".into());
     }
-    tauri::async_runtime::spawn_blocking(move || {
-        item_ids
-            .into_iter()
-            .map(|index| {
-                let item = &scan.entries[index];
-                let result = scan.delete(item);
-                DeleteResultItem {
-                    path: scan.root.join(&item.path).display().to_string(),
-                    success: result.is_ok(),
-                    note: result.err().map(|e| e.to_string()),
-                }
-            })
-            .collect()
-    })
-    .await
-    .map_err(|e| e.to_string())
+    tauri::async_runtime::spawn_blocking(move || scan.move_selection(item_ids, mac::trash))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -650,7 +865,7 @@ mod tests {
         let scan = walk(
             root.into(),
             scope,
-            default_patterns(),
+            Options::folder(default_patterns(), None).unwrap(),
             &AtomicBool::new(false),
             |event| {
                 events.push(event);
@@ -661,7 +876,12 @@ mod tests {
         assert!(matches!(events.first(), Some(Progress::Found { .. })));
         assert_eq!(scan.entries.len(), 2);
         for entry in &scan.entries {
-            scan.delete(entry).unwrap();
+            scan.trash(
+                entry,
+                || Ok(()),
+                |path| fs::rename(path, root.join(format!("trash-{}", entry.key.1))),
+            )
+            .unwrap();
         }
         for path in ["a/build/keep/a.log", "a/.git/a.log", "b/build/a.log"] {
             assert!(root.join(path).exists());
@@ -679,14 +899,20 @@ mod tests {
         let scan = walk(
             root.into(),
             Scope::default(),
-            default_patterns(),
+            Options::folder(default_patterns(), None).unwrap(),
             &AtomicBool::new(false),
             |_| Ok(()),
         )
         .unwrap();
         fs::rename(root.join("a"), root.join("b")).unwrap();
         symlink(root.join("b"), root.join("a")).unwrap();
-        assert!(scan.delete(&scan.entries[0]).is_err());
+        assert!(scan
+            .trash(
+                &scan.entries[0],
+                || Ok(()),
+                |_| panic!("must reject symlink")
+            )
+            .is_err());
         assert!(root.join("b/build").exists());
         for path in ["a", "../", "/tmp", "b/../b", ""] {
             assert!(check_branch(root, Path::new(path)).is_err());
@@ -694,19 +920,12 @@ mod tests {
         assert!(walk(
             root.into(),
             Scope::default(),
-            default_patterns(),
+            Options::folder(default_patterns(), None).unwrap(),
             &AtomicBool::new(true),
             |_| Ok(())
         )
         .is_err());
-        assert!(walk(
-            root.into(),
-            Scope::default(),
-            vec!["*".into()],
-            &AtomicBool::new(false),
-            |_| Ok(())
-        )
-        .is_err());
+        assert!(Options::folder(vec!["*".into()], None).is_err());
     }
 }
 
@@ -728,7 +947,10 @@ mod metrics {
             .iter()
             .map(|p| p.symlink_metadata().unwrap().blocks() * 512)
             .sum::<u64>();
-        assert_eq!(disk_usage(&dir, &AtomicBool::new(false)).unwrap(), expected);
+        assert_eq!(
+            disk_usage(&dir, &AtomicBool::new(false)).unwrap().bytes,
+            expected
+        );
     }
 
     #[test]
@@ -749,7 +971,7 @@ mod metrics {
         let scan = walk(
             tmp.path().into(),
             Scope::default(),
-            default_patterns(),
+            Options::folder(default_patterns(), None).unwrap(),
             &AtomicBool::new(false),
             |event| {
                 if let Progress::Found { items } = event {
@@ -768,5 +990,167 @@ mod metrics {
             start.elapsed(),
             batches
         );
+    }
+}
+
+#[cfg(test)]
+mod merged_tests {
+    use super::*;
+    use std::os::unix::fs::symlink;
+    use std::time::SystemTime;
+
+    #[test]
+    fn mac_data_only_matches_once_and_suggests_only_old_caches_and_logs() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let home = root.join("Users/test");
+        for dir in [
+            "Library/Developer/Xcode/Archives/2026-12-21/Release.xcarchive/dist",
+            "Library/Developer/Xcode/DerivedData/Demo/Build",
+            "Library/Caches/com.example.editor",
+            "Library/Logs",
+            "Downloads",
+            "project/ios/Pods/build",
+            "project/android/app/build",
+            "project/dist",
+            "project/node_modules/react/dist",
+            "project/.pytest_cache",
+            "project/__pycache__",
+            "project/.turbo/.git",
+            "project/.git/dist",
+            ".Trash/project/build",
+            "Library/Mail/dist",
+            "Downloads/Thing.app/dist",
+            "Pictures/Album.photoslibrary/build",
+            ".gradle/caches",
+            ".ssh/build",
+        ] {
+            fs::create_dir_all(home.join(dir)).unwrap();
+        }
+        fs::create_dir_all(root.join("Volumes/External/repo/target")).unwrap();
+        fs::write(root.join("Volumes/External/repo/Cargo.toml"), b"test").unwrap();
+        fs::write(home.join("project/android/app/build.gradle.kts"), b"test").unwrap();
+        fs::write(home.join("Downloads/large.bin"), vec![1u8; 1024 * 1024]).unwrap();
+        fs::write(home.join("Downloads/small.bin"), b"no").unwrap();
+        fs::write(home.join("Downloads/setup.dmg"), b"image").unwrap();
+        fs::write(home.join("Library/Logs/old.log"), b"log").unwrap();
+        fs::write(home.join("project/.pytest_cache/new"), b"fresh").unwrap();
+        symlink(home.join("project"), home.join("alias")).unwrap();
+        let old = SystemTime::now() - Duration::from_secs(45 * 86400);
+        for path in [
+            "Library/Logs/old.log",
+            "project/__pycache__",
+            "project/.turbo/.git",
+            "project/.turbo",
+            "project/.pytest_cache",
+            "project/dist",
+        ] {
+            fs::File::open(home.join(path))
+                .unwrap()
+                .set_modified(old)
+                .unwrap();
+        }
+        let plan = MacPlan {
+            home,
+            starts: vec!["Users/test".into(), "Volumes/External".into()],
+        };
+        let mut items = Vec::new();
+        let scan = walk(
+            root,
+            Scope::default(),
+            Options {
+                mac: Some(plan),
+                large_bytes: Some(128 * 1024),
+                patterns: vec![],
+            },
+            &AtomicBool::new(false),
+            |event| {
+                match event {
+                    Progress::Found { items: batch } => items.extend(batch),
+                    Progress::Measured { sizes } => {
+                        for (id, size, suggested) in sizes {
+                            items[id].size = size;
+                            items[id].suggested = suggested;
+                        }
+                    }
+                    _ => {}
+                }
+                Ok(())
+            },
+        )
+        .unwrap();
+        for (suffix, category) in [
+            ("Release.xcarchive", mac::ARCHIVES),
+            ("DerivedData/Demo", "Xcode DerivedData"),
+            ("com.example.editor", "App caches"),
+            ("large.bin", "Large files"),
+            ("setup.dmg", "Installers"),
+            ("app/build", "Android & Gradle"),
+            ("ios/Pods", "Dependencies"),
+            ("project/dist", "Build outputs"),
+            ("node_modules", "Dependencies"),
+            ("repo/target", "Build outputs"),
+            (".gradle/caches", mac::TOOL_CACHE),
+            ("old.log", mac::LOGS),
+            ("__pycache__", mac::TOOL_CACHE),
+            (".pytest_cache", mac::TOOL_CACHE),
+            (".turbo", mac::TOOL_CACHE),
+        ] {
+            let item = items
+                .iter()
+                .find(|i| i.path.ends_with(suffix))
+                .unwrap_or_else(|| panic!("missing {suffix}"));
+            assert_eq!(item.category, category);
+            assert_eq!(item.suggested, matches!(suffix, "old.log" | "__pycache__"));
+            assert!(item.size.is_some());
+        }
+        assert_eq!(scan.entries.len(), 15);
+    }
+
+    #[test]
+    fn folder_large_files_obey_scope_and_modified_items_are_refused() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        for file in ["build/deeper/a", "keep/large", "movie"] {
+            let path = root.join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, vec![42u8; 32768]).unwrap();
+        }
+        let scan = walk(
+            root.into(),
+            Scope {
+                excludes: vec!["keep".into()],
+                ..Scope::default()
+            },
+            Options::folder(default_patterns(), Some(4096)).unwrap(),
+            &AtomicBool::new(false),
+            |_| Ok(()),
+        )
+        .unwrap();
+        assert_eq!(scan.entries.len(), 2);
+        fs::write(root.join("build/deeper/new"), b"changed").unwrap();
+        fs::write(root.join("movie"), b"changed").unwrap();
+        for entry in &scan.entries {
+            assert!(scan
+                .trash(entry, || Ok(()), |_| panic!("unexpected trash"))
+                .is_err());
+        }
+    }
+
+    #[test]
+    fn storage_and_request_shapes() {
+        let (free, capacity) = mac::startup_storage().unwrap();
+        assert!(capacity > 0 && free <= capacity);
+        let request =
+            serde_json::from_str::<ScanRequest>(r#"{"mode":"mac","threshold":100,"volumes":true}"#)
+                .unwrap();
+        assert!(matches!(
+            request,
+            ScanRequest::Mac {
+                volumes: true,
+                threshold: 100
+            }
+        ));
+        assert!(serde_json::from_str::<ScanRequest>(r#"{"mode":"folder","root":"/demo","scope":{"only":false,"includes":[],"excludes":[]},"threshold":null,"patterns":["dist"]}"#).is_ok());
     }
 }

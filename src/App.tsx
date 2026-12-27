@@ -4,7 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { Button, ConfigProvider, Modal, Segmented, Switch, Tooltip } from "antd";
 import {
   ChevronRight, CircleHelp, Clock3, FileSearch, FolderSearch, History,
-  Fan, Laptop, LayoutGrid, LockKeyhole, Monitor, Moon, PanelLeft, ScanLine, Settings, ShieldCheck, Sun, WifiOff,
+  Fan, Laptop, LayoutGrid, Monitor, Moon, PanelLeft, ScanLine, Settings, Sun,
 } from "lucide-react";
 import darkLogo from "../src-tauri/icons/source/aryber-logo.svg";
 import lightLogo from "../src-tauri/icons/source/aryber-logo-light.svg";
@@ -21,29 +21,11 @@ const FanPage = lazy(() => import("./pages/HardwarePage").then(m => ({ default: 
 const tools = [
   { key: "overview", label: "Overview", Icon: LayoutGrid },
   { key: "inspector", label: "Metadata Inspector", Icon: FileSearch },
-  { key: "cleaner", label: "Project Cleaner", Icon: FolderSearch },
+  { key: "cleaner", label: "Cleaner", Icon: FolderSearch },
   { key: "display", label: "Display", Icon: Laptop },
   { key: "fans", label: "Fan Control", Icon: Fan },
   { key: "activity", label: "Activity", Icon: History },
 ] as const;
-
-function OverviewBanner() {
-  return (
-    <section className="panel overview-banner">
-      <img src="/shield.svg" alt="" width="76" height="86" />
-      <div>
-        <h1>Your files stay private</h1>
-        <p>Inspect hidden metadata and clean up project folders directly on your Mac.</p>
-        <div className="feature-tags">
-          <span><WifiOff />Offline ready</span>
-          <span><LockKeyhole />No uploads</span>
-          <span><ShieldCheck />Review before deleting</span>
-        </div>
-      </div>
-      <div className="local-ring"><strong>100%</strong>Local</div>
-    </section>
-  );
-}
 
 function savedPage(): PageKey {
   const saved = localStorage.getItem("aryber_page");
@@ -123,9 +105,8 @@ export default function App() {
           <div className="brand"><img src={mode === "dark" ? darkLogo : lightLogo} alt="Aryber" />{expanded && "Aryber"}</div>
         </nav>
         <main className={`workspace ${overview ? "dashboard" : ""}`}>
-          {overview && <OverviewBanner />}
-          <InspectorPage page={page} navigate={setPage} record={record} />
           <CleanerPage page={page} navigate={setPage} record={record} />
+          <InspectorPage page={page} navigate={setPage} record={record} />
           <Suspense fallback={<p>Reading hardware…</p>}>
             {page === "display" && <DisplayPage />}
             {page === "fans" && <FanPage />}
@@ -138,7 +119,7 @@ export default function App() {
                   ? <button className="link" onClick={() => setPage("activity")}>View all <ChevronRight /></button>
                   : <Button disabled={!activity.length} onClick={() => setActivity([])}>Clear activity</Button>}
               </div>
-              {!activity.length && <div className="empty-activity"><ScanLine />File inspections and project scans will appear here.</div>}
+              {!activity.length && <div className="empty-activity"><ScanLine />Your scans and inspections will appear here.</div>}
               {activity.slice(0, overview ? 3 : undefined).map(({ tool, title, detail, time }, i) => (
                 <div className="activity-row" key={i}>
                   <span className="tile">{tool === "inspector" ? <FileSearch /> : <FolderSearch />}</span>
@@ -173,8 +154,9 @@ export default function App() {
             <div className="help">
               <h3>Metadata Inspector</h3>
               <p>Drop files into Overview or Metadata Inspector. Select fields to remove, then save a copy or overwrite the original. Locked fields are read-only.</p>
-              <h3>Project Cleaner</h3>
-              <p>Choose a folder and review scan patterns. Select items in the results list or size map. Deletion is permanent.</p>
+              <h3>Cleaner</h3>
+              <p>Scan your Mac from Overview or choose a project folder to customize patterns and exclusions. Mac scans skip system files, other accounts and protected libraries. Enable Full Disk Access for Aryber in System Settings for broader coverage.</p>
+              <p>Only older tool caches and diagnostic logs are suggested. Review the list or size map, then confirm your selection. Restore items from Trash if needed. Space becomes available after you empty Trash.</p>
               <h3>Privacy</h3>
               <p>Processing happens on this Mac. Activity is kept in memory for this session. The optional SynthID check opens a browser where you can choose to share an image with Google.</p>
             </div>

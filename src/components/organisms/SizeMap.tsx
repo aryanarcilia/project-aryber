@@ -1,3 +1,4 @@
+import { LockKeyhole } from "lucide-react";
 import { useMemo } from "react";
 import { packSiblings } from "d3-hierarchy";
 import type { CleanerFoundItem } from "../../types";
@@ -5,6 +6,7 @@ import { formatBytes } from "../../utils/size";
 
 interface Props {
   items: CleanerFoundItem[];
+  busy: boolean;
   onToggle: (item: CleanerFoundItem) => void;
   onList: () => void;
 }
@@ -16,7 +18,7 @@ interface Bubble {
   key: string | number;
 }
 
-export function SizeMap({ items, onToggle, onList }: Props) {
+export function SizeMap({ items, onToggle, onList, busy }: Props) {
   const { circles, width, height, total } = useMemo(() => {
     const limit = 9;
     let total = 0;
@@ -69,11 +71,12 @@ export function SizeMap({ items, onToggle, onList }: Props) {
           const tone = !item ? "more" : index === 0 ? "largest" : index >= 6 ? "outer" : "inner";
           const size = item ? item.size === null ? "…" : formatBytes(item.size) : formatBytes(bytes);
           return (
-            <button key={key} className={`bubble ${tone}`}
+            <button key={key} disabled={!!item && !item.owners.length && (busy || item.size === null || item.size < 0)} className={`bubble ${tone}${item?.owners.length ? " in-use" : ""}`}
               style={{ left: `${x / width * 100}%`, top: `${y / height * 100}%`, width: `${(2 * r - 20) / width * 100}%` }}
-              aria-label={item?.relative_path ?? "View all items"} aria-pressed={item?.selected} aria-description={size}
-              title={item ? `${item.relative_path} · ${size}` : "View all items"}
+              aria-label={item?.relative_path ?? "View all items"} aria-pressed={item?.owners.length ? undefined : item?.selected} aria-description={item?.owners.length ? "In use by " + item.owners[0].name : size}
+              title={item ? `${item.relative_path} · ${size}${item.owners.length ? " · In use by " + item.owners.map(o => o.name + " (PID " + o.pid + ")").join(", ") : ""}` : "View all items"}
               onClick={() => item ? onToggle(item) : onList()}>
+              {!!item?.owners.length && <LockKeyhole />}
               <span className="bubble-label">{label}</span>
               <strong>{size}</strong>
               {item && share !== null && <small>{share || "<1"}% of total</small>}

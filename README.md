@@ -1,12 +1,12 @@
 # Aryber
 
-> macOS desktop app for file metadata inspection and project cleanup — built with Tauri 2 + React 19 + TypeScript. Everything runs locally; no network access.
+> macOS desktop app for Mac and project cleanup and file metadata inspection — built with Tauri 2 + React 19 + TypeScript. Everything runs locally; no network access.
 
 ## Features
 
 - **File Metadata Inspector** — drop up to 10 images, videos, PDFs or Office documents, see their hidden metadata grouped by category, and strip the fields you select (save a `_cleaned` copy or overwrite the original)
-- **Project Cleaner** — scan a folder for build artifacts, dependency trees and caches (`node_modules`, `dist`, `.cache`, `Pods`, …), review them with disk sizes, then permanently delete the ones you pick
-- **`scripts/cleanup.sh`** — the same scan-and-delete workflow as an interactive terminal UI, no GUI needed
+- **Cleaner** — choose **Scan my Mac** on Overview or **Scan a folder** for project patterns and exclusions. Search, sort, select in the list or size map, and review every item before moving it to Trash. [See coverage and permissions](docs/requirements/README.md#cleaner).
+- **`scripts/cleanup.sh`** — a separate terminal workflow for project folders that deletes permanently
 
 ## Requirements (macOS)
 

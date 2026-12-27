@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>NSDesktopFolderUsageDescription</key>
+  <string>Aryber checks your Desktop for large files and project artifacts when you start a scan.</string>
+  <key>NSDocumentsFolderUsageDescription</key>
+  <string>Aryber checks Documents for large files and project artifacts when you start a scan.</string>
+  <key>NSDownloadsFolderUsageDescription</key>
+  <string>Aryber checks Downloads for installers, large files and project artifacts when you start a scan.</string>
+  <key>NSRemovableVolumesUsageDescription</key>
+  <string>Aryber scans connected drives when you include them in your cleanup.</string>
+</dict>
+</plist>

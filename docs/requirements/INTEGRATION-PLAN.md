@@ -4,6 +4,8 @@
 
 Mục tiêu là chọn đúng vùng cần dọn, rút ngắn thời gian chờ khi nạp file, giữ cấu hình màn hình qua lần khóa máy và cho phép điều chỉnh quạt theo một chỉ số do người dùng chọn. Giữ nguyên CLI `scripts/cleanup.sh` trong đợt này.
 
+Xem thêm [đề xuất nâng cấp phân tích dung lượng và Cleaner trên Overview](DISK-ANALYZER-PLAN.md), gồm các trường hợp cần bảo vệ dữ liệu dự án CapCut.
+
 ## Thứ tự triển khai
 
 | Đợt | Công việc | Điều kiện hoàn tất |

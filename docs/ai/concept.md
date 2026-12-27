@@ -2,7 +2,7 @@
 
 ## What Aryber is
 
-**Aryber** is a macOS desktop application (Tauri 2 + React 19, Rust backend) that bundles small file tools. It currently ships two features, shown in the sidebar as **File Metadata Inspector** and **Project Cleaner**:
+**Aryber** is a macOS desktop application (Tauri 2 + React 19, Rust backend) that bundles small file tools. It currently ships two features, shown in the sidebar as **File Metadata Inspector** and **Cleaner**:
 
 ### 1. File Metadata Inspector
 
@@ -13,15 +13,9 @@ Lets users:
 3. Select individual fields to remove per file
 4. Save a cleaned copy (`<name>_cleaned.<ext>`) or overwrite the original
 
-### 2. Project Cleaner (storage cleanup)
+### 2. Cleaner (storage cleanup)
 
-Lets users:
-
-1. Pick a root directory to scan
-2. Define patterns (e.g. `node_modules`, `build`, `.cache`) to search for
-3. See all matching files and folders, with disk sizes filling in as `du` finishes for each one
-4. Sort and select which items to delete (everything found starts selected)
-5. Permanently delete selected items with a confirmation step
+From Overview, scan Mac data locations or a project folder with custom patterns and scope. Review results in a searchable list and size map, then confirm a move to Trash.
 
 ---
 
@@ -51,7 +45,7 @@ Drop files (up to 10) → Select file from list → View metadata by category �
 
 ### Cleaner
 ```
-Pick directory → Edit patterns → Scan → Review results (sort/select) → Delete → Confirm → Summary (Rescan / Close)
+Mac or project scan → Filter and select → Review → Move to Trash → Summary
 ```
 
 ---
@@ -67,14 +61,9 @@ Pick directory → Edit patterns → Scan → Review results (sort/select) → D
 - Duplicate files dropped are skipped (deduplication by path) with an info toast
 
 ### Cleaner
-- A **scan** finds all filesystem entries matching configured patterns (exact name, or `*suffix`)
-- The Rust walk completes first, then all matches are emitted to the UI as events
-- Each found item gets its disk size asynchronously via `du -sh` (up to 6 concurrent)
-- Results appear in a **virtual table** (handles thousands of rows)
-- The user can **sort** by Type, Path, or Size (ascending/descending) at any time
-- A **storage summary bar** shows total found vs. selected-to-delete in real time
-- Deletion is permanent (no Trash) — a confirmation modal is required
-- Symlinks are never matched, followed or deleted
+- Both modes stream batches and allocated sizes from Rust into one sortable list and interactive size map.
+- Only older tool caches and diagnostic logs can start selected in Mac scans. Project scans start unchecked.
+- Review includes selections outside active filters. A confirmed selection uses snapshot IDs and moves to macOS Trash.
 
 ---
 
@@ -87,9 +76,9 @@ The app is designed to support a server-side subscription check. Feature limits 
 ## Scope boundaries
 
 - Inspector reads and removes metadata only —  video frames, or document text
-- Cleaner deletes whole files/directories — it does **not** modify file contents
+- Cleaner moves whole files/directories to Trash — it does **not** modify file contents
 - No network access in current version — everything runs locally (Check SynthID only opens the user's browser; the app uploads nothing)
 - Inspector multi-file: up to 10 per batch on free tier
 - WebM/MKV: metadata is read but removal is not yet supported (requires full EBML rewrite)
 - HEIC: EXIF, C2PA provenance and XMP are read; removal is not supported yet
-- Platform: macOS is the target (Cleaner sizes use `du`); builds for Intel, Apple Silicon and universal
+- Platform: macOS is the target (Cleaner uses macOS Trash); builds for Intel, Apple Silicon and universal

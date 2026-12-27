@@ -10,7 +10,7 @@ It also ships a Bash TUI (`scripts/cleanup.sh`) for doing the cleanup from a ter
 | Tool | Type | Description |
 |---|---|---|
 | **File Metadata Inspector** | Desktop app page | Drop media/document files to read and strip embedded metadata |
-| **Project Cleaner** | Desktop app page | Scan a directory for junk, review results with sizes, bulk-delete |
+| **Cleaner** | Overview and Cleaner | Scan Mac data or a project folder, review matches and move selections to Trash |
 | **Display** | Desktop app page | Turn off the MacBook screen while an external display is active and resume after unlock |
 | **Fan Control** | Desktop app page | Inspect sensors and save fan curves. Hardware control requires the local fan helper |
 | `scripts/cleanup.sh` | Bash CLI | Interactive terminal UI for the same scan-and-delete workflow |
@@ -50,7 +50,7 @@ Builds are ad-hoc signed. On a different Mac, open it the first time with right-
 
 ### Navigation
 
-Aryber opens on **Overview**. Add files here or adjust the scan categories before opening **Project Cleaner**. Use the button at the top left to show or hide sidebar labels. Switching tools keeps the current files, scan results and selections.
+Open **Overview** to scan your Mac, scan a project folder or inspect files. Use the button at the top left to show or hide sidebar labels. Switching tools keeps the current files, scan results and selections.
 
 **Activity** lists the last 100 inspections, saves, scans and cleanups in this session. Clear it at any time. Closing the app discards the activity list. Use **Settings** to toggle interface animations.
 
@@ -112,22 +112,43 @@ The × on a file row only removes it from the list. The file on disk is untouche
 
 ---
 
-## Project Cleaner
+## Cleaner
 
-Scan a folder for common junk (build output, dependency folders, caches, IDE files, logs), check the sizes, and delete what you don't need.
+Start from **Overview** or **Cleaner**. Both entry points use one scan and one selection. Returning to Overview during a scan lets you reopen it without starting over.
 
-### Workflow
+### Scan my Mac
 
-1. Click **Choose folder** to select a project directory.
-2. Open **Scan scope**. Keep **All folders** and exclude branches, or use **Only selected** to start from specific subfolders. Search from the root by name or relative path, or open a folder to browse its children. **Exclude** protects that entire branch even when its parent matches. **Use scope** keeps your choices for rescans until you change roots.
-3. In **Edit patterns**, click tags or filter and choose **Select all visible**, then **Remove selected**. **Clear all** removes every pattern from the draft. **Undo**, **Cancel**, **Restore defaults** and **Done** are available. Add names or suffixes by pasting multiple lines. A standalone wildcard is rejected. Pattern edits last for the current session and invalidate previous results.
-4. Click **Run scan**. Matches arrive in batches while the scanner walks the tree. The app reports allocated bytes and measures matched folders in the background. **Stop** cancels the scan and returns to setup.
-5. Review the selected matches and uncheck anything you want to keep. Use **Review & delete**, then **Delete permanently**. The backend rejects expired selections and changed file identities.
-6. Inspect any failures. **Rescan** reuses your scope. **Close** returns to setup.
+**Scan my Mac** needs no folder picker. Use **Scan options** beside the buttons to change the large-file threshold (100 MB by default) or exclude connected drives. The ring shows startup disk capacity only.
 
-> **Deletion is permanent**: items don't go to the Trash.
+For broader access, click **Full Disk Access** before scanning, enable the installed Aryber app in **System Settings → Privacy & Security → Full Disk Access**, and reopen the app if prompted. This is optional. [macOS controls file access](https://support.apple.com/guide/security/secddd1d86a6/web) and can ask for additional permissions. The scan runs with your account's privileges and reports entries it could not access.
 
-### How matching works
+- Scans your home, shared and custom data folders, plus visible writable local volumes by default. It skips the OS, other local accounts, apps, common backup and media libraries, Git internals, symbolic links and most private Library data.
+- Checks Downloads for installers, plus files over the threshold, temporary files, logs, app and developer caches, Xcode DerivedData and archives, Pods, Android/Gradle builds, JavaScript dependencies and outputs, Swift and Rust build products.
+- Only diagnostic logs below the size threshold and recognized tool caches older than 30 days are preselected. A recent file inside a cache disqualifies it. Review suggestions before removing anything. Keep [archives of distributed builds](https://developer.apple.com/documentation/xcode/building-your-app-to-include-debugging-information) for their crash symbols. Check [Pods](https://guides.cocoapods.org/using/using-cocoapods.html) for local changes. Removing dependencies and [Gradle caches](https://docs.gradle.org/current/userguide/directory_layout.html) can require new downloads or builds.
+
+### Scan a folder
+
+1. Click **Scan a folder** and **Choose folder**. Enable **Include large files** to combine the threshold with project patterns.
+2. In **Scan scope**, keep **All folders** and exclude branches, or use **Only selected** to start from specific subfolders. Exclusions protect descendants even if their parent matches. **Use scope** keeps your choices until you change roots.
+3. In **Edit patterns**, filter or select tags, remove them, or paste names and suffixes. Use **Undo**, **Clear all** or **Restore defaults** as needed. Pattern edits last for the current session.
+4. Click **Run scan**. Folder matches start unchecked. **Stop** cancels either scan.
+
+### Check for open files
+
+Both scan modes check for open files and working directories. Click **In use** to see affected matches. A lock in the list or size map opens the process details, including names, process IDs and a sample path inside the folder when available. Search also accepts an app name or PID.
+
+The lock excludes a match from suggestions, bulk selection and Trash. Finish the work or close the app yourself, then click **Check again**. This refreshes process information without repeating the disk scan. Released items remain unchecked. Rescan if the files changed.
+
+Aryber checks again at cleanup and periodically during longer batches. Newly detected matches are skipped and listed in the summary. Process visibility depends on macOS permissions and files can open between checks. If the check fails, cleanup pauses. Aryber never quits an app to release a file.
+
+### Review and clean
+
+1. Filter by category or path and sort by size, path, category, type or modification date. Use the Finder icon to check the original. Toggle items in the list or size map. The map highlights the nine largest matches in view and groups the rest.
+2. **Select visible** adds just the filtered matches. **Clear all** also clears hidden selections. **Suggested** restores the initial recommendations. A locked item could not be measured completely and cannot be selected.
+3. **Review** lists every selected path, including hidden matches. Uncheck or recheck items here. Close related applications and confirm **Move to Trash** only when ready. Folders include all contents. Changed or inaccessible items may be skipped. Inspect failures and **Rescan** as needed.
+4. Recover items from Trash before emptying it. [Storage is reclaimed after emptying Trash](https://support.apple.com/en-us/102624). Allocated sizes are estimates because disks may share blocks. The desktop app never empties Trash. The standalone CLI still deletes permanently.
+
+### How folder matching works
 
 - A plain pattern matches files or folders with exactly that name (`node_modules`, `.DS_Store`)
 - A `*` pattern matches names ending with the rest (`*.log` → `server.log`)
@@ -141,7 +162,8 @@ Scan a folder for common junk (build output, dependency folders, caches, IDE fil
 |---|---|
 | `node_modules` | JS/Node.js dependencies |
 | `.DS_Store` | macOS Finder metadata |
-| `build`, `dist` | Build output |
+| `build`, `dist`, `target`, `.build` | Build output |
+| `*.xcarchive` | Xcode archives |
 | `.cache` | General caches |
 | `.gradle` | Android / Gradle build cache |
 | `.dart_tool` | Flutter/Dart tool directory |
@@ -248,7 +270,7 @@ src/
 └── types/          Shared TypeScript types
 src-tauri/src/
 ├── lib.rs          Tauri builder + command registration
-├── cleaner.rs      browse_folders, scan_directory, cancel_job, delete_items, get_default_patterns
+├── cleaner.rs      browse_folders, scan_directory, cancel_job, trash_items, get_default_patterns
 ├── hardware.rs     Swift bridge to display control and sensors
 ├── limits.rs       Per-format size limits
 └── metadata/       image, pdf, video, office readers/removers + format detection

@@ -12,7 +12,7 @@ Behaviour as implemented in the current code. Where the code and an earlier spec
 | Key | Nav label | Header description |
 |---|---|---|
 | `inspector` (default) | File Metadata Inspector | Read and strip hidden metadata from images, video, PDF and Office files |
-| `cleaner` | Project Cleaner | Scan and remove build artifacts, caches and junk from project directories |
+| `cleaner` | Cleaner | Review Mac or folder scans and move selected items to Trash |
 
 - **Layout**: Ant Design `Sider` (220 px, collapses to 60 px via a toggle at the bottom; collapsed items show a tooltip) + page header + `Content`
 - **Theme**: `theme.darkAlgorithm` with custom tokens (`colorBgBase #0f1117`, `colorPrimary #3b82f6`, `borderRadius 8`, system font)
@@ -186,142 +186,27 @@ Modal "Delete N selected properties":
 | Symlink | `preflight_fs()` (mod.rs): `symlink_metadata()`; symlinks and non-regular files rejected |
 | Resource exhaustion | `check_size()` with per-format limits |
 | System path overwrite | `guard_output_path()` (mod.rs): blocks overwrite under `/etc/`, `/bin/`, `/sbin/`, `/usr/bin/`, `/usr/sbin/`, `/lib/`, `/usr/lib/`, `/system/`, `/windows/`, `/winnt/` |
-| Code execution | Metadata code never spawns processes or evaluates content; no PDF JS, no Office macros. (The Cleaner's `get_item_size` runs `du` with the path as an argument, not via a shell.) |
+| Code execution | Metadata code never spawns processes or evaluates content; no PDF JS, no Office macros. |
 
 ---
 
-## Cleaner — Configuration panel
+## Cleaner
 
-- **Directory bar**: click to open a native folder picker (`open({ directory: true })`). Placeholder "Click to choose a directory to scan…"
-- **Scan** button: disabled without a directory or while scanning/deleting; shows "Scanning…" with a spinner
-- **Reset** button (ready / done phases): clears results, back to idle
-- **Scan patterns** (`PatternEditor`): closable chips. `*`-prefixed patterns are blue with tooltip *Files ending in "…"*; others have tooltip *Directories/files named "…"*. "+" chip opens an inline input (placeholder "e.g. .cache or *.log"); Enter or blur adds it, ignoring empty strings and duplicates. Patterns are held in page state and reset to defaults when the app restarts or the page is switched.
+The [user guide](../requirements/README.md#cleaner) covers scanning, suggestions, access, patterns and selection. Overview and Cleaner share one mounted `CleanerPage` and a single cancellable job in Rust.
 
-Default patterns (`DEFAULT_PATTERNS` in `CleanerPage.tsx`, mirrored in `cleaner.rs` and `cleanup.sh`):
-
-| Pattern | Targets |
-|---|---|
-| `node_modules` | JS/Node.js dependencies |
-| `.DS_Store` | macOS Finder metadata |
-| `build`, `dist` | Build output |
-| `.cache` | General caches |
-| `.gradle` | Gradle build cache |
-| `.dart_tool` | Dart/Flutter tool dir |
-| `__pycache__`, `.pytest_cache` | Python caches |
-| `.next`, `.nuxt`, `.parcel-cache` | JS framework / bundler caches |
-| `vendor` | PHP / Go dependencies |
-| `Pods` | CocoaPods |
-| `.idea` | JetBrains settings |
-| `.flutter-plugins`, `.flutter-plugins-dependencies` | Flutter plugin files |
-| `*.log`, `*.tmp` | Log and temp files |
-
----
-
-## Cleaner — Scan
-
-**Command**: `scan_directory(path, patterns)`
-
-- Rust walks the whole tree first, then emits `cleaner:found` for each match (sorted by path), then `cleaner:complete`. The table fills in one burst after the walk; a big spinner ("Scanning directory…") shows until the first item arrives.
-- Matching: exact file/dir name, or `*suffix` = ends-with. Matched directories aren't descended into. Unmatched `node_modules` / `.git` aren't descended into. Symlinks are ignored.
-- **Every found item starts selected** (`selected: true`).
-- If the command errors (e.g. not a directory), listeners are removed and the phase returns to `idle`.
-
----
-
-## Cleaner — Size loading
-
-**Command**: `get_item_size(path) → String` (`du -sh`, first token, `"?"` on failure)
-
-- Each `cleaner:found` pushes the path onto a queue; up to **6** (`SIZE_CONCURRENCY`) `du` calls run at once
-- Rows show a small spinner in the Size column until their size arrives
-- `parseSize()` turns `"245M"` into bytes (K/M/G/T = 1024ⁿ); `null`/`"?"`/unparseable → `-1`
-
----
-
-## Cleaner — Results table & sorting
-
-`ScanResultsList.tsx` — Ant Design `<Table virtual>` with row selection, no pagination, height measured with a `ResizeObserver`.
-
-| Column | Sort |
-|---|---|
-| Type (folder / file icon) | `item_type` string compare |
-| Path (`relative_path`, ellipsis, tooltip = absolute path) | `localeCompare` |
-| Size (monospace, amber) | `parseSize()` difference |
-
-- Controlled sort state, **default Path ascending**
-- Header clicks update the state (clicking to "no sort" is ignored, so a column always stays sorted)
-- Items whose size isn't known yet have value `-1`: they sort **last when descending, first when ascending**
-
-Sort toolbar above the table:
-
-| Control | Description |
-|---|---|
-| "Sort by:" dropdown | Presets below; shows "Custom" if the current state isn't a preset; suffix icon reflects direction |
-| ↑ / ↓ buttons | Set ascending / descending on the current column (active one highlighted) |
-
-| Preset | Column | Order |
-|---|---|---|
-| Size ↓ (largest) | size | descend |
-| Size ↑ (smallest) | size | ascend |
-| Path A→Z | path | ascend |
-| Path Z→A | path | descend |
-| Type | type | ascend |
-
----
-
-## Cleaner — Action toolbar & storage summary
-
-Shown in the `scanning` and `ready` phases whenever there are items.
-
-Toolbar: "Found" badge with count · "N selected" · **Select all** / **Clear** (disabled while scanning) · **Delete N items** (danger; disabled with no selection or while scanning).
-
-Summary bar:
-
-| Field | Computed from | Colour |
-|---|---|---|
-| Total found | Sum of known sizes | `#e2e8f0` |
-| Selected to delete | Sum of known sizes of selected items | `#ef4444` when > 0, else `#64748b` |
-| +N loading… | Count of items with unknown size (`parseSize < 0`, includes `"?"`) | `#64748b` italic |
-
-`formatBytes()` renders bytes as "1.2 GB" / "245 MB" (one decimal under 10), or "—" for 0.
-
----
-
-## Cleaner — Deletion
-
-**Command**: `delete_items(paths) → DeleteResultItem[]`
-
-1. **Delete N items** opens a modal: "Delete N items?" + warning "…will be permanently removed from disk. This cannot be undone."
-2. **Delete permanently** → phase `deleting` (spinner "Deleting N items…")
-3. Rust deletes each path: symlinks refused; missing = success ("Already removed"); dirs `remove_dir_all`, files `remove_file`. **No Trash.**
-4. Phase `done`: `Result` screen. "Cleanup complete" (green check) or "Cleanup finished with errors" (amber), "✓ N items deleted" / "✗ N failed", plus one error `Alert` per failure (`<basename>: <note>`)
-5. **Rescan** re-runs the scan with the same directory + patterns; **Close** resets to idle
-6. If the invoke itself throws, the phase returns to `ready`
-
----
-
-## Cleaner — Phase state machine
-
-```
-idle ──Scan──▶ scanning ──cleaner:complete──▶ ready ──Delete permanently──▶ deleting ──▶ done
-  ▲               │ (error)                     │                                        │
-  └───────────────┘◀──────────── Reset ─────────┘◀──────────── Close ────────────────────┘
-                                                 done ──Rescan──▶ scanning
-```
-
-| Phase | UI |
-|---|---|
-| `idle` | Config panel |
-| `scanning` | Config + spinner (0 items) or toolbar + summary + table |
-| `ready` | Config + toolbar + summary + table |
-| `deleting` | Config + spinner |
-| `done` | Config + result summary |
+- `scan_directory(id, request, channel)` uses a tagged request. Mac mode accepts `volumes` and `threshold` in MB. Folder mode accepts `root`, `scope`, `patterns` and an optional threshold. Only the backend chooses Mac roots and smart categories.
+- `startup_storage` uses filesystem statistics. `open_disk_settings` opens the Full Disk Access settings pane. The native code lists writable local volumes and uses Foundation for Trash.
+- `browse_folders` has a separate job slot. `cancel_job(id)` invalidates a matching job. Matched folders are atomic selections. A folder containing an excluded branch cannot be selected.
+- `found` streams snapshot IDs and allocated file sizes. `scanning` counts entries and skips. `walked` starts measurement. `measured` batches folder sizes and stale-cache suggestions. `done` enables selection after the snapshot is stored. Unknown sizes are locked.
+- `check_usage(id)` reads open paths using the built-in `/usr/sbin/lsof` as the current user. It returns only matched scan IDs, process names, PIDs and a relative example for each owner. Rust checks again after confirmation and refreshes for long batches. In-use matches are excluded and process check errors prevent moves. File use can change between checks.
+- `trash_items(id, itemIds)` consumes the completed snapshot once. Rust verifies the root, walks the parent chain with NOFOLLOW, checks identity and change timestamps and compares folder measurements before calling the path-based macOS Trash API. Per-item failures leave the app ready for a rescan. There is no permanent-delete fallback.
+- The shared list supports sorting, category filtering, search and Finder reveal. Confirmation includes selections outside active filters and allows toggling each path. Session activity contains summaries.
 
 ---
 
 ## CLI — `scripts/cleanup.sh`
 
-Bash 3.2-compatible TUI with the same default patterns. Usage `./scripts/cleanup.sh [dir]` (default `.`).
+Bash 3.2-compatible TUI with its own project patterns. Usage `./scripts/cleanup.sh [dir]` (default `.`).
 
 1. `find` each pattern (pruning `node_modules`/`.git`) with a spinner
 2. `du -sh` each match with a progress bar

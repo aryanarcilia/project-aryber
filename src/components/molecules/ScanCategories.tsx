@@ -7,16 +7,15 @@ interface Props {
   patterns: string[];
   onChange: (patterns: string[]) => void;
   onEdit: () => void;
-  onOpen?: () => void;
   busy: boolean;
 }
 
-export function ScanCategories({ patterns, onChange, onEdit, onOpen, busy }: Props) {
+export function ScanCategories({ patterns, onChange, onEdit, busy }: Props) {
   const allOn = defaultPatterns.every(p => patterns.includes(p));
   return (
     <section className="panel categories">
       <div className="section-head">
-        <h2>{onOpen ? "Project Cleaner" : "Scan categories"}</h2>
+        <h2>Project patterns</h2>
         <button disabled={busy} className="link chip" onClick={onEdit}>
           {patterns.length} patterns <ChevronRight />
         </button>
@@ -41,9 +40,7 @@ export function ScanCategories({ patterns, onChange, onEdit, onOpen, busy }: Pro
         <button className="link" disabled={busy} onClick={() => onChange(allOn
           ? patterns.filter(p => !defaultPatterns.includes(p))
           : [...new Set([...patterns, ...defaultPatterns])])}>{allOn ? "Disable all" : "Enable all"}</button>
-        {onOpen
-          ? <Button onClick={onOpen}>Open cleaner <ChevronRight /></Button>
-          : <Button onClick={onEdit} disabled={busy}>Edit patterns</Button>}
+        <Button onClick={onEdit} disabled={busy}>Edit patterns</Button>
       </div>
     </section>
   );

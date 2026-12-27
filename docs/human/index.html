@@ -98,7 +98,7 @@
     <div class="sidebar__section">Overview</div>
     <a href="#overview" class="sidebar__link active">What is Aryber</a>
 
-    <div class="sidebar__section">🧹 Project Cleaner</div>
+    <div class="sidebar__section">🧹 Cleaner</div>
     <a href="#cleaner-how" class="sidebar__link">How it works</a>
     <a href="#cleaner-patterns" class="sidebar__link">Scan patterns</a>
     <a href="#cleaner-sorting" class="sidebar__link">Sorting</a>
@@ -134,7 +134,7 @@
 
       <table style="margin-top:24px">
         <tr><th>Feature</th><th>What it does</th></tr>
-        <tr><td>🧹 Project Cleaner</td><td>Scan a directory for junk (node_modules, build dirs, caches…), review with live disk sizes, bulk-delete</td></tr>
+        <tr><td>🧹 Cleaner</td><td>Scan Mac data or a project folder and move selected items to Trash</td></tr>
         <tr><td>🔍 File Inspector</td><td>Drop media/document files, read all hidden metadata fields, selectively strip them</td></tr>
       </table>
     </section>
@@ -144,49 +144,23 @@
     ════════════════════════════════════════════════════════════ -->
 
     <section id="cleaner-how">
-      <h2>🧹 Project Cleaner — How it works</h2>
-      <p>Developer machines accumulate gigabytes of build artifacts, dependency trees, and cache directories that are safe to delete. The Cleaner scans a root folder for all matching entries, shows you their sizes as <code>du</code> finishes for each one, and lets you permanently remove the ones you pick. Everything found starts selected.</p>
-
-      <div class="flow">
-        <div class="flow__step"><div class="flow__step-num">1</div><div class="flow__step-label">Pick directory</div></div>
-        <div class="flow__arrow">→</div>
-        <div class="flow__step"><div class="flow__step-num">2</div><div class="flow__step-label">Edit patterns</div></div>
-        <div class="flow__arrow">→</div>
-        <div class="flow__step"><div class="flow__step-num">3</div><div class="flow__step-label">Scan</div></div>
-        <div class="flow__arrow">→</div>
-        <div class="flow__step"><div class="flow__step-num">4</div><div class="flow__step-label">Sort & select</div></div>
-        <div class="flow__arrow">→</div>
-        <div class="flow__step"><div class="flow__step-num">5</div><div class="flow__step-label">Delete</div></div>
-      </div>
-
-      <h3>Phase states</h3>
-      <p>The Cleaner has five phases that control what UI is shown:</p>
-      <p>
-        <span class="phase-pill phase-pill--blue">idle</span> →
-        <span class="phase-pill phase-pill--yellow">scanning</span> →
-        <span class="phase-pill phase-pill--green">ready</span> →
-        <span class="phase-pill phase-pill--red">deleting</span> →
-        <span class="phase-pill phase-pill--purple">done</span>
-      </p>
-      <table>
-        <tr><th>Phase</th><th>What is shown</th></tr>
-        <tr><td><code>idle</code></td><td>Config panel only — pick directory, set patterns</td></tr>
-        <tr><td><code>scanning</code></td><td>Config + spinner until the folder walk finishes, then toolbar + summary + results table</td></tr>
-        <tr><td><code>ready</code></td><td>Config + action toolbar + storage summary bar + sortable results table</td></tr>
-        <tr><td><code>deleting</code></td><td>Full-screen spinner while deletion runs</td></tr>
-        <tr><td><code>done</code></td><td>Summary: deleted count, failed count, Rescan / Close buttons</td></tr>
-      </table>
+      <h2>🧹 Cleaner — How it works</h2>
+      <p>On Overview, choose <strong>Scan my Mac</strong> for large files, installers, caches, logs and developer files. Scan options control the size threshold and connected local drives. The scan skips system areas, other accounts and most private libraries.</p>
+      <p>For broader access, open <strong>Full Disk Access</strong>, enable Aryber in System Settings and reopen it if prompted. macOS may still ask for additional permissions.</p>
+      <p>Choose <strong>Scan a folder</strong> for custom project patterns and exclusions. You can include large files in the same scan.</p>
+      <p>Only older tool caches and diagnostic logs may be preselected in Mac scans. Keep release archives for crash reports and check dependencies for local changes.</p>
     </section>
 
     <section id="cleaner-patterns">
       <h2>🧹 Scan patterns</h2>
-      <p>Patterns are editable in the UI — remove a chip with ×, or click + and type an exact name (<code>.cache</code>) or a suffix pattern (<code>*.log</code>). Changes apply to the next scan and last until the app restarts or you switch pages.</p>
+      <p>Patterns are editable in the UI — remove a chip with ×, or click + and type an exact name (<code>.cache</code>) or a suffix pattern (<code>*.log</code>). Changes apply to the next scan and last until the app restarts.</p>
 
       <table>
         <tr><th>Pattern</th><th>Targets</th></tr>
         <tr><td><code>node_modules</code></td><td>JS/Node.js dependency trees</td></tr>
         <tr><td><code>.DS_Store</code></td><td>macOS metadata files</td></tr>
-        <tr><td><code>build</code>, <code>dist</code></td><td>Build output directories</td></tr>
+        <tr><td><code>build</code>, <code>dist</code>, <code>target</code>, <code>.build</code></td><td>Build output directories</td></tr>
+        <tr><td><code>*.xcarchive</code></td><td>Xcode archives</td></tr>
         <tr><td><code>.cache</code></td><td>General cache directories</td></tr>
         <tr><td><code>.gradle</code></td><td>Android / Gradle build cache</td></tr>
         <tr><td><code>.dart_tool</code></td><td>Flutter/Dart tool directory</td></tr>
@@ -207,80 +181,17 @@
 
     <section id="cleaner-sorting">
       <h2>🧹 Sorting results</h2>
-      <p>The results table is sortable by any column. Sorting can be changed in two ways:</p>
-
-      <h3>Sort toolbar (strip above the table)</h3>
-      <table>
-        <tr><th>Control</th><th>Description</th></tr>
-        <tr><td>Dropdown</td><td>Quick-sort preset — select a common sort in one click</td></tr>
-        <tr><td>↑ Asc button</td><td>Set the current column to ascending order</td></tr>
-        <tr><td>↓ Desc button</td><td>Set the current column to descending order</td></tr>
-      </table>
-
-      <h3>Quick-sort presets</h3>
-      <table>
-        <tr><th>Preset</th><th>Column</th><th>Order</th></tr>
-        <tr><td>Size ↓ (largest)</td><td>Size</td><td>Descending — most useful for finding what to clean</td></tr>
-        <tr><td>Size ↑ (smallest)</td><td>Size</td><td>Ascending</td></tr>
-        <tr><td>Path A→Z</td><td>Path</td><td>Ascending</td></tr>
-        <tr><td>Path Z→A</td><td>Path</td><td>Descending</td></tr>
-        <tr><td>Type</td><td>Type</td><td>Ascending (dirs before files)</td></tr>
-      </table>
-
-      <h3>Column header clicks</h3>
-      <p>Click any column header (Type, Path, Size) to sort by that column. Click again to flip the direction. The active sort column always shows an arrow indicator. Selecting a preset also updates the column header.</p>
-
-      <div class="note"><strong>Tip:</strong> The default sort is Path A→Z. Items whose size is still loading sort to the bottom when sorting largest-first, and to the top when sorting smallest-first.</div>
+      <p>Filter by category or path. Sort by size, type, path, category or date modified. Click the arrow to reverse direction. The Finder icon reveals the original.</p>
     </section>
-
     <section id="cleaner-summary">
-      <h2>🧹 Storage summary bar</h2>
-      <p>A summary strip is displayed between the action toolbar and the results table whenever a scan has produced results. It updates live as sizes load and as you check/uncheck items.</p>
-
-      <div class="summary-bar">
-        <div class="summary-bar__stat">
-          <div class="summary-bar__label">Total found</div>
-          <div class="summary-bar__value">4.2 GB</div>
-        </div>
-        <div class="summary-bar__divider"></div>
-        <div class="summary-bar__arrow">→</div>
-        <div class="summary-bar__divider"></div>
-        <div class="summary-bar__stat" style="align-items:flex-end">
-          <div class="summary-bar__label">Selected to delete</div>
-          <div class="summary-bar__value summary-bar__value--red">3.1 GB</div>
-        </div>
-      </div>
-
-      <table>
-        <tr><th>Field</th><th>Description</th></tr>
-        <tr><td><strong>Total found</strong></td><td>Sum of all discovered item sizes (items still loading are excluded from the total)</td></tr>
-        <tr><td><strong>Selected to delete</strong></td><td>Sum of sizes for currently checked items only — turns red as soon as any item is selected</td></tr>
-        <tr><td>+N loading…</td><td>Shown in muted text when N items are still awaiting their <code>du -sh</code> size result</td></tr>
-      </table>
+      <h2>Storage summary</h2>
+      <p>Check the total above the results and the selected size below. Toggle items in the size map or list. Locked folders could not be measured completely. Allocated sizes are estimates.</p>
     </section>
-
     <section id="cleaner-delete">
-      <h2>🧹 Deletion</h2>
-      <div class="caution"><strong>Permanent:</strong> Deleted items are removed directly from disk — they do not go to the Trash. A confirmation modal is required before deletion proceeds.</div>
-
-      <h3>Workflow</h3>
-      <ol>
-        <li>Check the items you want to remove (or use <strong>Select all</strong>)</li>
-        <li>Click <strong>Delete N items</strong> in the toolbar</li>
-        <li>Review the confirmation modal and click <strong>Delete permanently</strong></li>
-        <li>After deletion, a summary screen shows success / failure counts</li>
-        <li>Use <strong>Rescan</strong> to verify the folder is clean, or <strong>Close</strong> to reset</li>
-      </ol>
-
-      <h3>Toolbar actions (ready phase)</h3>
-      <table>
-        <tr><th>Action</th><th>Description</th></tr>
-        <tr><td>Select all</td><td>Check all items in the current results list</td></tr>
-        <tr><td>Clear</td><td>Uncheck all items</td></tr>
-        <tr><td>Delete N items</td><td>Open the confirmation modal (disabled during scanning)</td></tr>
-        <tr><td>Reset</td><td>Clear results and return to idle state</td></tr>
-        <tr><td>Rescan</td><td>Run the same scan again (visible after deletion)</td></tr>
-      </table>
+      <h2>Move to Trash</h2>
+      <p>Open <strong>In use</strong> and click a lock in the list or map to see which processes are using a file or folder. Close those apps when ready and click <strong>Check again</strong>. Released items stay unchecked. Aryber skips detected open files during cleanup.</p>
+      <p>Use <strong>Review</strong> to check every selected path, including hidden matches. Change your selection and confirm <strong>Move to Trash</strong>. Folders include all contents. Check any reported failures and rescan if needed.</p>
+      <p>Restore items from Trash if needed. Space becomes available after you empty Trash.</p>
     </section>
 
     <!-- ═══════════════════════════════════════════════════════

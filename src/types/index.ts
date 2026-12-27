@@ -35,11 +35,21 @@ export type PageKey = "overview" | "inspector" | "cleaner" | "display" | "fans" 
 
 // ── Project Cleaner types ─────────────────────────────────────────────────
 
+export interface ProcessOwner {
+  pid: number;
+  name: string;
+  example: string;
+}
+
 export interface CleanerFoundItem {
+  owners: ProcessOwner[];
   /** Index in the backend scan snapshot */
   id: number;
   path: string;
   relative_path: string;
+  category: string;
+  suggested: boolean;
+  modified: number;
   item_type: "dir" | "file";
   /** Allocated bytes, null while pending, -1 if unavailable */
   size: number | null;

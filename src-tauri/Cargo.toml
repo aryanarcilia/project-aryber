@@ -42,6 +42,8 @@ c2pa = { version = "0.90.0", default-features = false, features = ["rust_native_
 
 
 memchr = "2"
+sha2 = "0.10"
+walkdir = "2"
 tokio = { version = "1", features = ["sync"] }
 rustix = { version = "1", features = ["fs"] }
 
